@@ -1,0 +1,27 @@
+{
+  "name": "quarrybooks-app-a",
+  "version": "1.0.0",
+  "private": true,
+  "description": "QuarryBooks Application A - Official Accounting & Inventory Desktop Application",
+  "author": "Nova5 Technologies Consulting OPC Pvt Ltd",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace=packages/shared run build",
+    "build:api": "npm --workspace=apps/api run build",
+    "build:desktop": "npm --workspace=apps/desktop run build",
+    "build": "npm run build:shared && npm run build:api && npm run build:desktop",
+    "test:api": "npm --workspace=apps/api run test",
+    "test:desktop": "npm --workspace=apps/desktop run test",
+    "test": "npm run test:api && npm run test:desktop",
+    "dev": "node scripts/dev.js",
+    "start:api": "npm --workspace=apps/api run start:dev",
+    "start:desktop": "npm --workspace=apps/desktop run dev"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}

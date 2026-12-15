@@ -1,0 +1,15 @@
+{
+  "project_name": "QuarryBooks - Application A",
+  "client": "Jetty Satyanarayana & Others (Stone Crushing Unit)",
+  "vendor": "Nova5 Technologies Consulting OPC Pvt Ltd",
+  "workflow": {
+    "tdd_enforced": true,
+    "owasp_asvs_target": "Level 2",
+    "atomic_commits": true,
+    "financial_precision": "decimal.js / numeric(15,2)",
+    "stock_precision": "numeric(12,3)"
+  },
+  "phases": 8,
+  "current_phase": 1,
+  "status": "planned"
+}
