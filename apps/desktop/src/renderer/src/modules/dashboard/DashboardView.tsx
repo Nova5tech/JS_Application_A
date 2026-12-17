@@ -1,485 +1,631 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-  Receipt,
-  Boxes,
-  Factory,
-  Wallet,
-  AlertCircle,
-  Truck,
-  RefreshCw,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Banknote,
+  ChevronDown,
   Plus,
-  Scale,
-  Fuel,
-  ArrowUpRight
+  Receipt,
+  ShoppingCart,
+  ArrowRightLeft,
+  ArrowRight
 } from 'lucide-react';
-import {
-  Card,
-  Button,
-  KpiCard,
-  PageHeader,
-  AttentionPanel,
-  AttentionAlertItem
-} from '../../components/ui';
-import {
-  ProductionTargetBarChart,
-  CrushingVsDispatchBarChart,
-  AgeingDistributionBar,
-  TargetBarPoint,
-  BarDataPoint,
-  AgeingSegment
-} from '../../components/ui/ChartPanel';
 import { apiClient } from '../../services/api/client';
 import { useCompany } from '../../context/CompanyContext';
+import { useAuth } from '../../context/AuthContext';
+import { RoleName, VoucherDto, VoucherType } from '@quarrybooks/shared';
 
 interface DashboardStats {
   todaySales: number;
   todayCollections: number;
+  todayPayments: number;
+  cashInHand: number;
+  totalBankBalance: number;
+  bankBalances: Array<{ ledgerId: string; bankName: string; accountName: string; balance: number }>;
   crushingProductionTodayMt: number;
-  dispatchTodayMt: number;
   overdueReceivables: number;
   totalReceivables: number;
-  cashBankBalance: number;
+  totalPayables: number;
+  overduePayables: number;
   finishedStockMt: number;
-  dieselBalanceLitres: number;
 }
 
-interface StockOverview {
-  materialName: string;
-  category: string;
-  quantityMt: number;
-  reorderLevel: number;
-  status: 'OPTIMAL' | 'LOW' | 'CRITICAL';
+interface AttentionItem {
+  id: string;
+  partyName: string;
+  typeLabel: string;
+  amount: number;
+  badgeText: string;
+  severity: 'overdue' | 'today' | 'upcoming' | 'completed';
+  targetTab: string;
+}
+
+interface CashFlowDay {
+  isoDate: string;
+  label: string;
+  received: number;
+  paid: number;
 }
 
 interface DashboardViewProps {
   onNavigateTab: (tabId: string) => void;
 }
 
-const formatDisplayWorkingDate = (isoDate: string): string => {
-  const parts = isoDate.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(isNaN)) {
-    return new Date().toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric'
-    });
+const formatINR = (val: number): string =>
+  `₹${Math.round(val).toLocaleString('en-IN')}`;
+
+const formatAxisTick = (val: number, useLakhs: boolean): string => {
+  if (val === 0) return '0';
+  if (useLakhs) {
+    return `${(val / 100000).toFixed(1)} L`;
   }
-  const [y, m, d] = parts;
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+  return `₹${Math.round(val / 1000)}k`;
+};
+
+const formatHeadingDate = (isoDate: string): string => {
+  const parts = isoDate.split('-').map(Number);
+  const dateObj =
+    parts.length === 3 && !parts.some(isNaN)
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date();
+  return dateObj.toLocaleDateString('en-IN', {
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric'
   });
 };
 
+const buildLast7Days = (endIso: string): CashFlowDay[] => {
+  const parts = endIso.split('-').map(Number);
+  const base =
+    parts.length === 3 && !parts.some(isNaN)
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date();
+
+  const days: CashFlowDay[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(base);
+    d.setDate(base.getDate() - i);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const label = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    days.push({ isoDate: iso, label, received: 0, paid: 0 });
+  }
+  return days;
+};
+
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigateTab }) => {
-  const { company, activeFY, workingDate } = useCompany();
+  const { company, workingDate } = useCompany();
+  const { user, hasPermission, hasRole } = useAuth();
+  const companyId = company?.id || '50000000-0000-0000-0000-000000000001';
+
+  const canViewFinance =
+    hasRole(RoleName.SUPER_ADMIN) ||
+    hasRole(RoleName.ACCOUNTANT) ||
+    hasRole(RoleName.AUDITOR) ||
+    hasPermission('accounts:view');
+
+  const canViewSales =
+    hasRole(RoleName.SUPER_ADMIN) ||
+    hasPermission('sales:view');
+
+  const canViewOutstanding =
+    hasRole(RoleName.SUPER_ADMIN) ||
+    hasPermission('outstanding:view');
+
+  const canViewOperations =
+    hasRole(RoleName.SUPER_ADMIN) ||
+    hasPermission('production:view') ||
+    hasPermission('inventory:view');
 
   const [stats, setStats] = useState<DashboardStats>({
-    todaySales: 284500,
-    todayCollections: 180000,
-    crushingProductionTodayMt: 320.5,
-    dispatchTodayMt: 295.2,
-    overdueReceivables: 642000,
-    totalReceivables: 1845000,
-    cashBankBalance: 1250400,
-    finishedStockMt: 8450.0,
-    dieselBalanceLitres: 4850.0
+    todaySales: 0,
+    todayCollections: 0,
+    todayPayments: 0,
+    cashInHand: 0,
+    totalBankBalance: 0,
+    bankBalances: [],
+    crushingProductionTodayMt: 0,
+    overdueReceivables: 0,
+    totalReceivables: 0,
+    totalPayables: 0,
+    overduePayables: 0,
+    finishedStockMt: 0
   });
 
-  const [chartMode, setChartMode] = useState<'production' | 'sales'>('production');
+  const [attentionItems, setAttentionItems] = useState<AttentionItem[]>([]);
+  const [cashFlowDays, setCashFlowDays] = useState<CashFlowDay[]>(() => buildLast7Days(workingDate));
+  const [hoveredDay, setHoveredDay] = useState<CashFlowDay | null>(null);
+  const [newEntryOpen, setNewEntryOpen] = useState(false);
+  const [showBankBreakdown, setShowBankBreakdown] = useState(false);
+  const newEntryRef = useRef<HTMLDivElement>(null);
 
-  const [productionTrend] = useState<TargetBarPoint[]>([
-    { label: '08 May', value: 275, unit: 'MT' },
-    { label: '09 May', value: 308, unit: 'MT' },
-    { label: '10 May', value: 292, unit: 'MT' },
-    { label: '11 May', value: 254, unit: 'MT' },
-    { label: '12 May', value: 335, unit: 'MT' },
-    { label: '13 May', value: 312, unit: 'MT' },
-    { label: 'Today', value: 320.5, unit: 'MT' }
-  ]);
-
-  const [salesTrend] = useState<TargetBarPoint[]>([
-    { label: '08 May', value: 185, unit: '₹k' },
-    { label: '09 May', value: 240, unit: '₹k' },
-    { label: '10 May', value: 310, unit: '₹k' },
-    { label: '11 May', value: 195, unit: '₹k' },
-    { label: '12 May', value: 275, unit: '₹k' },
-    { label: '13 May', value: 220, unit: '₹k' },
-    { label: 'Today', value: 284.5, unit: '₹k' }
-  ]);
-
-  const [crushingVsDispatch] = useState<BarDataPoint[]>([
-    { grade: '20mm Graded Aggregate', productionMt: 145.0, dispatchMt: 130.0 },
-    { grade: 'M-Sand (Zone II Crushed)', productionMt: 95.0, dispatchMt: 88.0 },
-    { grade: '10mm Graded Chips', productionMt: 52.5, dispatchMt: 48.0 },
-    { grade: '40mm Railway Ballast', productionMt: 28.0, dispatchMt: 29.2 }
-  ]);
-
-  const [ageingSegments] = useState<AgeingSegment[]>([
-    { label: '0–30 Days', amount: 840000, color: '#16B981' },
-    { label: '31–60 Days', amount: 363000, color: '#3B82F6' },
-    { label: '61–90 Days', amount: 320000, color: '#F59E0B' },
-    { label: '90+ Days', amount: 322000, color: '#DC2626' }
-  ]);
-
-  const [stockOverview, setStockOverview] = useState<StockOverview[]>([]);
-  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (newEntryRef.current && !newEntryRef.current.contains(e.target as Node)) {
+        setNewEntryOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, []);
 
   const fetchDashboardData = useCallback(async () => {
-    setLoading(true);
+    const base7 = buildLast7Days(workingDate);
     try {
-      const [ageingRes, stocksRes] = await Promise.allSettled([
-        apiClient.get<{ summary: { totalOutstanding: number; overdueTotal?: number } }>('sales/ageing'),
-        apiClient.get<Array<{ materialName: string; currentStock: number; uom: string; reorderLevel: number }>>('inventory/stocks')
+      const [summaryRes, vouchersRes] = await Promise.allSettled([
+        apiClient.get<any>('reports/dashboard-summary', { companyId, date: workingDate }),
+        canViewFinance
+          ? apiClient.get<VoucherDto[]>('accounting/vouchers', {
+              companyId,
+              startDate: base7[0].isoDate,
+              endDate: base7[6].isoDate
+            })
+          : Promise.resolve([])
       ]);
 
-      if (ageingRes.status === 'fulfilled' && ageingRes.value?.summary) {
-        setStats((prev) => ({
-          ...prev,
-          totalReceivables: ageingRes.value.summary.totalOutstanding || prev.totalReceivables,
-          overdueReceivables: ageingRes.value.summary.overdueTotal || prev.overdueReceivables
-        }));
+      if (summaryRes.status === 'fulfilled' && summaryRes.value) {
+        const s = summaryRes.value;
+        setStats({
+          todaySales: Number(s.todaySales) || 0,
+          todayCollections: Number(s.todayCollections) || 0,
+          todayPayments: Number(s.todayPayments) || 0,
+          cashInHand: Number(s.cashInHand) || 0,
+          totalBankBalance: Number(s.totalBankBalance) || 0,
+          bankBalances: Array.isArray(s.bankBalances) ? s.bankBalances : [],
+          crushingProductionTodayMt: Number(s.todayProductionMt) || 0,
+          overdueReceivables: Number(s.overdueReceivables) || 0,
+          totalReceivables: Number(s.totalReceivables) || 0,
+          totalPayables: Number(s.totalPayables) || 0,
+          overduePayables: Number(s.overduePayables) || 0,
+          finishedStockMt: Number(s.finishedStockMt) || 0
+        });
+
+        if (Array.isArray(s.needsAttention)) {
+          setAttentionItems(
+            s.needsAttention.map((item: any) => {
+              const isPayable =
+                item.direction === 'PAYABLE' ||
+                String(item.message || '').toLowerCase().includes('pay') ||
+                String(item.type || '').includes('PAY');
+              return {
+                id: item.id,
+                partyName: item.partyName,
+                typeLabel: isPayable ? 'To pay' : 'To receive',
+                amount: Number(item.amount) || 0,
+                badgeText:
+                  item.overdueDays > 0
+                    ? `${item.overdueDays} days overdue`
+                    : item.type === 'DUE_TODAY'
+                    ? 'Due today'
+                    : item.type === 'COMPLETED'
+                    ? 'Completed'
+                    : 'Upcoming',
+                severity:
+                  item.overdueDays > 0 || item.type === 'CREDIT_LIMIT' || item.type === 'BOUNCED'
+                    ? 'overdue'
+                    : item.type === 'DUE_TODAY'
+                    ? 'today'
+                    : item.type === 'COMPLETED'
+                    ? 'completed'
+                    : 'upcoming',
+                targetTab: item.targetTab || 'outstanding'
+              };
+            })
+          );
+        }
       }
 
-      if (stocksRes.status === 'fulfilled' && Array.isArray(stocksRes.value)) {
-        const stocks = stocksRes.value;
-        const totalMt = stocks
-          .filter((s) => s.uom === 'Tonne' && !s.materialName.includes('Raw Stone'))
-          .reduce((sum, s) => sum + (Number(s.currentStock) || 0), 0);
-
-        const diesel =
-          stocks.find((s) => s.materialName.toLowerCase().includes('diesel'))?.currentStock || 4850;
-
-        setStats((prev) => ({
-          ...prev,
-          finishedStockMt: totalMt > 0 ? totalMt : prev.finishedStockMt,
-          dieselBalanceLitres: diesel
-        }));
-
-        setStockOverview(
-          stocks.slice(0, 4).map((s) => ({
-            materialName: s.materialName,
-            category: s.materialName.includes('ROM')
-              ? 'Raw Material'
-              : s.materialName.includes('Diesel')
-              ? 'Fuel'
-              : 'Finished Goods',
-            quantityMt: Number(s.currentStock) || 0,
-            reorderLevel: s.reorderLevel || 200,
-            status: Number(s.currentStock) < (s.reorderLevel || 200) ? 'LOW' : 'OPTIMAL'
-          }))
-        );
+      if (vouchersRes.status === 'fulfilled' && Array.isArray(vouchersRes.value)) {
+        const dayMap = new Map(base7.map((d) => [d.isoDate, { ...d }]));
+        for (const v of vouchersRes.value) {
+          const entry = dayMap.get(v.voucherDate);
+          if (!entry) continue;
+          const amt = parseFloat(v.totalAmount) || 0;
+          if (v.voucherType === VoucherType.RECEIPT) entry.received += amt;
+          if (v.voucherType === VoucherType.PAYMENT) entry.paid += amt;
+        }
+        setCashFlowDays(Array.from(dayMap.values()));
       } else {
-        setStockOverview([
-          { materialName: '20mm Graded Aggregate', category: 'Finished Goods', quantityMt: 3420.0, reorderLevel: 300, status: 'OPTIMAL' },
-          { materialName: 'M-Sand (Zone II Crushed)', category: 'Finished Goods', quantityMt: 2150.0, reorderLevel: 250, status: 'OPTIMAL' },
-          { materialName: '10mm Graded Chips', category: 'Finished Goods', quantityMt: 1280.0, reorderLevel: 200, status: 'OPTIMAL' },
-          { materialName: 'Raw Stone Boulders (ROM)', category: 'Raw Material', quantityMt: 4850.5, reorderLevel: 500, status: 'OPTIMAL' }
-        ]);
+        setCashFlowDays(base7);
       }
     } catch {
-      // Keep fallback state
-    } finally {
-      setLoading(false);
+      setCashFlowDays(base7);
     }
-  }, []);
+  }, [companyId, workingDate, canViewFinance]);
 
   useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
-  const attentionItems: AttentionAlertItem[] = [
-    {
-      id: 'att-overdue',
-      title: 'Overdue customer receivables past 60/90 days credit limit',
-      subtitle: 'Sales & Ageing • Verify party credit limits before issuing dispatch challans',
-      amountOrValue: `₹${stats.overdueReceivables.toLocaleString('en-IN')}`,
-      dueLabel: 'overdue',
-      severity: 'late',
-      onClick: () => onNavigateTab('outstanding')
-    },
-    {
-      id: 'att-collections',
-      title: 'Today’s bank & cash collection realizations pending reconciliation',
-      subtitle: 'Accounts & BRS • Match RTGS/NEFT receipts against open GST invoices',
-      amountOrValue: `₹${stats.todayCollections.toLocaleString('en-IN')}`,
-      dueLabel: 'today',
-      severity: 'today',
-      onClick: () => onNavigateTab('accounts')
-    },
-    {
-      id: 'att-weighbridge',
-      title: 'Outward tipper weighments & IoT gate clearance active',
-      subtitle: 'Vehicle & Gate • 14 outward challans recorded for current shift',
-      amountOrValue: `${stats.dispatchTodayMt.toFixed(1)} MT`,
-      dueLabel: 'upcoming',
-      severity: 'upcoming',
-      onClick: () => onNavigateTab('vehicles')
-    }
-  ];
+  // Authorized "+ New entry" dropdown items
+  const newEntryActions = useMemo(() => {
+    const items = [
+      { label: 'Create Sales Invoice', tab: 'sales', perm: 'sales:add', icon: Receipt },
+      { label: 'Add Purchase Bill', tab: 'purchases', perm: 'purchases:add', icon: ShoppingCart },
+      { label: 'Record Expense', tab: 'expenses', perm: 'accounts:add', icon: Banknote },
+      { label: 'Record Money Received', tab: 'accounts:receipt', perm: 'accounts:add', icon: ArrowDownToLine },
+      { label: 'Record Money Paid', tab: 'accounts:payment', perm: 'accounts:add', icon: ArrowUpFromLine },
+      { label: 'Transfer Money', tab: 'accounts', perm: 'accounts:add', icon: ArrowRightLeft }
+    ];
+    return items.filter(
+      (i) =>
+        hasRole(RoleName.SUPER_ADMIN) ||
+        user?.permissions?.includes('*') ||
+        hasPermission(i.perm)
+    );
+  }, [hasPermission, hasRole, user?.permissions]);
 
-  const summaryRows = [
-    { label: 'Crushing output (today)', value: `${stats.crushingProductionTodayMt.toFixed(1)} MT`, onClick: () => onNavigateTab('production') },
-    { label: 'Outward dispatch', value: `${stats.dispatchTodayMt.toFixed(1)} MT`, onClick: () => onNavigateTab('vehicles') },
-    { label: 'Today’s sales billed', value: `₹${stats.todaySales.toLocaleString('en-IN')}`, onClick: () => onNavigateTab('sales') },
-    { label: 'Collections realized', value: `₹${stats.todayCollections.toLocaleString('en-IN')}`, onClick: () => onNavigateTab('accounts') },
-    { label: 'Overdue receivables', value: `₹${stats.overdueReceivables.toLocaleString('en-IN')}`, onClick: () => onNavigateTab('outstanding') }
-  ];
+  // Authorized summary strip items (avoid empty spaces for restricted roles)
+  const summaryMetrics = useMemo(() => {
+    const items: Array<{ label: string; value: number; tab: string }> = [];
+    if (canViewSales) {
+      items.push({ label: 'Sales today', value: stats.todaySales, tab: 'sales' });
+    }
+    if (canViewFinance) {
+      items.push({ label: 'Money received', value: stats.todayCollections, tab: 'accounts:receipt' });
+      items.push({ label: 'Money paid', value: stats.todayPayments, tab: 'accounts:payment' });
+      items.push({ label: 'Cash in hand', value: stats.cashInHand, tab: 'accounts' });
+    }
+    return items;
+  }, [canViewSales, canViewFinance, stats]);
+
+  // Cash flow Y-axis scale
+  const maxCashFlow = useMemo(() => {
+    const rawMax = Math.max(100000, ...cashFlowDays.map((d) => Math.max(d.received, d.paid)));
+    return Math.ceil(rawMax / 200000) * 200000;
+  }, [cashFlowDays]);
+
+  const useLakhs = maxCashFlow >= 200000;
+  const yTicks = [maxCashFlow, maxCashFlow * 0.75, maxCashFlow * 0.5, maxCashFlow * 0.25, 0];
+
+  const hasBalancesCard = canViewFinance || canViewOutstanding;
 
   return (
     <div className="space-y-4">
       {/* SECTION A — Page Heading */}
-      <PageHeader
-        breadcrumbs={[
-          { label: company?.tradeName || 'QuarryBooks' },
-          { label: 'Today' },
-          { label: 'My Dashboard' }
-        ]}
-        title="My Dashboard"
-        subtitle={`${company?.name || 'Jetty Satyanarayana & Others'} • ${formatDisplayWorkingDate(workingDate)} • FY ${activeFY?.code || '2026-27'}`}
-        actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />}
-              onClick={fetchDashboardData}
-              className="bg-white border-erp-border text-erp-text hover:bg-erp-bg"
-            >
-              Refresh
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus className="w-3.5 h-3.5" />}
-              onClick={() => onNavigateTab('sales')}
-              className="bg-primary hover:bg-primary-hover text-white font-semibold"
-            >
-              New GST Invoice
-            </Button>
-          </>
-        }
-      />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[26px] font-bold text-[#101828] tracking-tight leading-tight">
+            Business overview
+          </h1>
+          <p className="text-[14px] text-[#526071] mt-0.5">
+            {formatHeadingDate(workingDate)}
+          </p>
+        </div>
 
-      {/* SECTION B — Needs Attention Panel */}
-      <AttentionPanel
-        title="Needs attention"
-        lateCount={1}
-        todayCount={1}
-        upcomingCount={1}
-        totalCount={3}
-        items={attentionItems}
-        onViewAll={() => onNavigateTab('outstanding')}
-      />
+        {newEntryActions.length > 0 && (
+          <div ref={newEntryRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setNewEntryOpen((o) => !o)}
+              className="h-[42px] px-4 bg-[#087A40] hover:bg-[#066536] text-white font-display text-[15px] font-semibold rounded-[8px] flex items-center gap-2 transition shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New entry</span>
+              <ChevronDown className="w-4 h-4 opacity-90" />
+            </button>
 
-      {/* SECTION C — Compact KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        <KpiCard
-          title="Billed today"
-          value={`₹${stats.todaySales.toLocaleString('en-IN')}`}
-          subtitle="Net GST invoiced"
-          trend="+12.4%"
-          isPositiveTrend={true}
-          variant="purple"
-          icon={<Receipt className="w-5 h-5" />}
-          onClick={() => onNavigateTab('sales')}
-        />
-        <KpiCard
-          title="Made today"
-          value={`${stats.crushingProductionTodayMt.toFixed(1)} MT`}
-          subtitle="93.8% crushing yield"
-          variant="warning"
-          icon={<Factory className="w-5 h-5" />}
-          onClick={() => onNavigateTab('production')}
-        />
-        <KpiCard
-          title="Dispatched today"
-          value={`${stats.dispatchTodayMt.toFixed(1)} MT`}
-          subtitle="14 tipper challans"
-          variant="blue"
-          icon={<Scale className="w-5 h-5" />}
-          onClick={() => onNavigateTab('vehicles')}
-        />
-        <KpiCard
-          title="Finished stock"
-          value={`${stats.finishedStockMt.toLocaleString('en-IN')} MT`}
-          subtitle="Ready aggregate yard"
-          variant="success"
-          icon={<Boxes className="w-5 h-5" />}
-          onClick={() => onNavigateTab('inventory')}
-        />
+            {newEntryOpen && (
+              <div className="absolute right-0 mt-1.5 w-56 bg-white border border-[#DDE3E8] rounded-[10px] shadow-lg py-1.5 z-40">
+                {newEntryActions.map((act) => {
+                  const Icon = act.icon;
+                  return (
+                    <button
+                      key={act.label}
+                      type="button"
+                      onClick={() => {
+                        setNewEntryOpen(false);
+                        onNavigateTab(act.tab);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-[14px] text-[#101828] hover:bg-[#E8F7EE] hover:text-[#064E2B] flex items-center gap-2.5 transition font-medium"
+                    >
+                      <Icon className="w-4 h-4 text-[#087A40]" />
+                      <span>{act.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Secondary Financial & Resource KPI Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        <KpiCard
-          title="Collections today"
-          value={`₹${stats.todayCollections.toLocaleString('en-IN')}`}
-          subtitle="Bank & cash inflows"
-          variant="success"
-          icon={<Wallet className="w-5 h-5" />}
-          onClick={() => onNavigateTab('accounts')}
-        />
-        <KpiCard
-          title="Cash & bank balance"
-          value={`₹${stats.cashBankBalance.toLocaleString('en-IN')}`}
-          subtitle="Liquid operating funds"
-          variant="blue"
-          icon={<Truck className="w-5 h-5" />}
-          onClick={() => onNavigateTab('accounts')}
-        />
-        <KpiCard
-          title="Total receivables"
-          value={`₹${stats.totalReceivables.toLocaleString('en-IN')}`}
-          subtitle={`₹${stats.overdueReceivables.toLocaleString('en-IN')} overdue`}
-          variant="danger"
-          icon={<AlertCircle className="w-5 h-5" />}
-          onClick={() => onNavigateTab('outstanding')}
-        />
-        <KpiCard
-          title="Diesel (HSD) stock"
-          value={`${stats.dieselBalanceLitres.toLocaleString('en-IN')} L`}
-          subtitle="Crusher & tipper fuel"
-          variant="default"
-          icon={<Fuel className="w-5 h-5" />}
-          onClick={() => onNavigateTab('inventory')}
-        />
-      </div>
+      {/* SECTION B — Financial Summary Strip */}
+      {summaryMetrics.length > 0 && (
+        <div
+          className={`bg-white rounded-[12px] border border-[#DDE3E8] shadow-[0_1px_2px_rgba(16,24,40,0.04)] grid grid-cols-1 sm:grid-cols-2 ${
+            summaryMetrics.length >= 4
+              ? 'lg:grid-cols-4'
+              : summaryMetrics.length === 3
+              ? 'lg:grid-cols-3'
+              : summaryMetrics.length === 2
+              ? 'lg:grid-cols-2'
+              : ''
+          } divide-y sm:divide-y-0 sm:divide-x divide-[#E5E7EB]`}
+        >
+          {summaryMetrics.map((metric) => (
+            <button
+              key={metric.label}
+              type="button"
+              onClick={() => onNavigateTab(metric.tab)}
+              className="px-5 py-4 text-left hover:bg-[#F8FAFC] transition first:rounded-l-[12px] last:rounded-r-[12px]"
+            >
+              <p className="text-[14px] font-medium text-[#526071]">{metric.label}</p>
+              <p className="font-financial text-[24px] font-bold text-[#101828] leading-tight mt-1">
+                {formatINR(metric.value)}
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
 
-      {/* SECTION D — Two-Column Charts & Operational Summary */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7">
-          <Card
-            headerVariant="section"
-            title={chartMode === 'production' ? 'PRODUCTION' : 'DAILY SALES'}
-            actions={
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-erp-secondary hidden sm:inline">
-                  {chartMode === 'production' ? 'MT a day • target 300' : '₹k a day • target 250k'}
-                </span>
-                <div className="inline-flex rounded-md border border-erp-border bg-white p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setChartMode('production')}
-                    className={`px-2 py-0.5 rounded font-medium transition ${
-                      chartMode === 'production'
-                        ? 'bg-[#EAF3FF] text-primary'
-                        : 'text-erp-secondary hover:text-erp-text'
-                    }`}
-                  >
-                    Output
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChartMode('sales')}
-                    className={`px-2 py-0.5 rounded font-medium transition ${
-                      chartMode === 'sales'
-                        ? 'bg-[#EAF3FF] text-primary'
-                        : 'text-erp-secondary hover:text-erp-text'
-                    }`}
-                  >
-                    Sales
-                  </button>
+      {/* SECTION C — Needs Attention Table Panel */}
+      {canViewOutstanding && (
+        <div className="bg-white rounded-[12px] border border-[#DDE3E8] shadow-[0_1px_2px_rgba(16,24,40,0.04)] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between">
+            <h2 className="font-display text-[19px] font-semibold text-[#101828]">
+              Needs attention
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('outstanding')}
+              className="text-[14px] font-semibold text-[#087A40] hover:text-[#066536] flex items-center gap-1"
+            >
+              <span>View all</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[#F8FAFC] border-b border-[#E5E7EB] text-[#526071]">
+                  <th className="px-5 py-2.5 text-[14px] font-semibold">Party</th>
+                  <th className="px-5 py-2.5 text-[14px] font-semibold">Type</th>
+                  <th className="px-5 py-2.5 text-[14px] font-semibold text-right">Amount</th>
+                  <th className="px-5 py-2.5 text-[14px] font-semibold text-right">Due</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E7EB]">
+                {attentionItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-4 text-[14px] text-[#526071]">
+                      No overdue customer invoices, supplier payments, or alerts right now.
+                    </td>
+                  </tr>
+                ) : (
+                  attentionItems.slice(0, 5).map((item) => (
+                    <tr
+                      key={item.id}
+                      onClick={() => onNavigateTab(item.targetTab)}
+                      className="hover:bg-[#F8FAFC] cursor-pointer transition"
+                    >
+                      <td className="px-5 py-3 text-[15px] font-medium text-[#101828]">
+                        {item.partyName}
+                      </td>
+                      <td className="px-5 py-3 text-[14.5px] text-[#526071]">
+                        {item.typeLabel}
+                      </td>
+                      <td className="px-5 py-3 text-[15px] font-semibold text-[#101828] text-right font-tabular">
+                        {formatINR(item.amount)}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-[6px] text-[12.5px] font-semibold ${
+                            item.severity === 'overdue'
+                              ? 'bg-[#FEE2E2] text-[#DC2626]'
+                              : item.severity === 'today'
+                              ? 'bg-[#FEF3C7] text-[#D97706]'
+                              : item.severity === 'completed'
+                              ? 'bg-[#E8F7EE] text-[#16A34A]'
+                              : 'bg-[#FEF9E7] text-[#B7791F]'
+                          }`}
+                        >
+                          {item.badgeText}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION D & E — Cash Flow (58%) & Balances (42%) */}
+      {(canViewFinance || hasBalancesCard) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {canViewFinance && (
+            <div
+              className={`${
+                hasBalancesCard ? 'lg:col-span-7' : 'lg:col-span-12'
+              } bg-white rounded-[12px] border border-[#DDE3E8] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex flex-col justify-between`}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-display text-[19px] font-semibold text-[#101828]">
+                  Cash flow
+                </h3>
+                <div className="flex items-center gap-4 text-[13.5px] text-[#526071]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-[3px] bg-[#138447] inline-block" />
+                    Received
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-[3px] bg-[#D9A62E] inline-block" />
+                    Paid
+                  </span>
                 </div>
               </div>
-            }
-          >
-            <ProductionTargetBarChart
-              data={chartMode === 'production' ? productionTrend : salesTrend}
-              target={chartMode === 'production' ? 300 : 250}
-              unitLabel={chartMode === 'production' ? 'MT' : '₹k'}
-              height={195}
-            />
-          </Card>
-        </div>
 
-        <div className="lg:col-span-5">
-          <Card
-            headerVariant="section"
-            title="WEIGHBRIDGE & OPERATIONS"
-            subtitle="today"
-            className="h-full"
-          >
-            <div className="divide-y divide-erp-border">
-              {summaryRows.map((row) => (
-                <button
-                  key={row.label}
-                  type="button"
-                  onClick={row.onClick}
-                  className="w-full py-2.5 flex items-center justify-between text-left hover:bg-[#F8FAFC] px-1 rounded transition group"
-                >
-                  <span className="text-[13px] text-erp-secondary group-hover:text-erp-text flex items-center gap-1">
-                    {row.label}
-                    <ArrowUpRight className="w-3 h-3 opacity-0 group-hover:opacity-100 text-primary transition" />
-                  </span>
-                  <span className="text-[13px] font-bold text-erp-text font-tabular">
-                    {row.value}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </Card>
-        </div>
-      </div>
+              <div className="relative h-[200px] flex">
+                {/* Y-axis */}
+                <div className="w-16 pr-2.5 flex flex-col justify-between text-right text-[12px] text-[#667085] font-tabular pb-6">
+                  {yTicks.map((t, idx) => (
+                    <span key={idx}>{formatAxisTick(t, useLakhs)}</span>
+                  ))}
+                </div>
 
-      {/* SECTION E — Grade Output vs Dispatch & Ageing/Stock Health */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-6">
-          <Card
-            headerVariant="section"
-            title="OUTPUT VS DISPATCH BY GRADE"
-            subtitle="Daily MT balance"
-          >
-            <CrushingVsDispatchBarChart data={crushingVsDispatch} />
-          </Card>
-        </div>
-
-        <div className="lg:col-span-6">
-          <Card
-            headerVariant="section"
-            title="RECEIVABLES AGEING & STOCK HEALTH"
-            actions={
-              <button
-                type="button"
-                onClick={() => onNavigateTab('inventory')}
-                className="text-xs font-medium text-primary hover:underline"
-              >
-                View Yard Stock →
-              </button>
-            }
-          >
-            <div className="space-y-4">
-              <AgeingDistributionBar segments={ageingSegments} />
-
-              <div className="pt-3 border-t border-erp-border divide-y divide-erp-border">
-                {stockOverview.map((s) => (
-                  <div key={s.materialName} className="py-2 flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-semibold text-erp-text">{s.materialName}</span>
-                      <span className="text-erp-muted ml-2">({s.category})</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-erp-text font-tabular">
-                        {s.quantityMt.toLocaleString('en-IN')} MT
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                          s.status === 'OPTIMAL'
-                            ? 'bg-[#ECFDF5] text-[#16B981]'
-                            : 'bg-[#FEF3C7] text-[#D97706]'
-                        }`}
-                      >
-                        {s.status}
-                      </span>
-                    </div>
+                {/* Bars + Grid */}
+                <div className="flex-1 relative border-l border-b border-[#E5E7EB] flex items-end justify-around px-2">
+                  {/* Subtle horizontal grid lines */}
+                  <div className="pointer-events-none absolute inset-x-0 top-0 bottom-6 flex flex-col justify-between">
+                    {[0, 1, 2, 3].map((line) => (
+                      <div key={line} className="w-full border-t border-dashed border-[#E5E7EB]" />
+                    ))}
+                    <div />
                   </div>
-                ))}
+
+                  {cashFlowDays.map((day) => {
+                    const recPct = Math.min(100, (day.received / maxCashFlow) * 100);
+                    const paidPct = Math.min(100, (day.paid / maxCashFlow) * 100);
+                    return (
+                      <div
+                        key={day.isoDate}
+                        onMouseEnter={() => setHoveredDay(day)}
+                        onMouseLeave={() => setHoveredDay(null)}
+                        className="relative z-10 flex-1 h-full flex flex-col items-center justify-end cursor-pointer"
+                      >
+                        <div className="w-full h-[calc(100%-24px)] flex items-end justify-center gap-1.5 px-1">
+                          <div
+                            className="w-4 sm:w-5 bg-[#138447] rounded-t-[3px] transition-all"
+                            style={{ height: `${Math.max(recPct, day.received > 0 ? 4 : 0)}%` }}
+                          />
+                          <div
+                            className="w-4 sm:w-5 bg-[#D9A62E] rounded-t-[3px] transition-all"
+                            style={{ height: `${Math.max(paidPct, day.paid > 0 ? 4 : 0)}%` }}
+                          />
+                        </div>
+                        <span className="h-6 flex items-center text-[12px] text-[#667085]">
+                          {day.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  {hoveredDay && (
+                    <div className="absolute top-1 right-2 bg-[#101828] text-white text-[12px] px-3 py-1.5 rounded-[8px] shadow-md pointer-events-none z-20">
+                      <div className="font-semibold">{hoveredDay.label}</div>
+                      <div className="text-[#86EFAC]">Received: {formatINR(hoveredDay.received)}</div>
+                      <div className="text-[#FDE68A]">Paid: {formatINR(hoveredDay.paid)}</div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          </Card>
+          )}
+
+          {hasBalancesCard && (
+            <div
+              className={`${
+                canViewFinance ? 'lg:col-span-5' : 'lg:col-span-12'
+              } bg-white rounded-[12px] border border-[#DDE3E8] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex flex-col justify-between`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="font-display text-[19px] font-semibold text-[#101828]">
+                  Balances
+                </h3>
+                {canViewFinance && stats.bankBalances.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBankBreakdown((s) => !s)}
+                    className="text-[13px] font-semibold text-[#087A40] hover:text-[#066536]"
+                  >
+                    {showBankBreakdown ? 'Hide banks' : 'Bank details'}
+                  </button>
+                )}
+              </div>
+
+              <div className="divide-y divide-[#E5E7EB] flex-1 flex flex-col justify-center">
+                {canViewFinance && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('accounts')}
+                      className="w-full py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] rounded-[8px] px-2 -mx-2 transition"
+                    >
+                      <span className="text-[15px] font-medium text-[#526071]">Bank balance</span>
+                      <span className="font-financial text-[20px] font-bold text-[#101828]">
+                        {formatINR(stats.totalBankBalance)}
+                      </span>
+                    </button>
+                    {showBankBreakdown && stats.bankBalances.length > 0 && (
+                      <div className="pb-2.5 pl-2 space-y-1">
+                        {stats.bankBalances.map((b) => (
+                          <div
+                            key={b.ledgerId}
+                            className="flex items-center justify-between text-[13px] text-[#526071]"
+                          >
+                            <span className="truncate">{b.bankName || b.accountName}</span>
+                            <span className="font-tabular font-semibold text-[#101828]">
+                              {formatINR(b.balance)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {canViewOutstanding && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('outstanding')}
+                    className="w-full py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] rounded-[8px] px-2 -mx-2 transition"
+                  >
+                    <span className="text-[15px] font-medium text-[#526071]">Money to receive</span>
+                    <span className="font-financial text-[20px] font-bold text-[#101828]">
+                      {formatINR(stats.totalReceivables)}
+                    </span>
+                  </button>
+                )}
+
+                {canViewOutstanding && canViewFinance && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('outstanding')}
+                    className="w-full py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] rounded-[8px] px-2 -mx-2 transition"
+                  >
+                    <span className="text-[15px] font-medium text-[#526071]">Money to pay</span>
+                    <span className="font-financial text-[20px] font-bold text-[#101828]">
+                      {formatINR(stats.totalPayables)}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-      </div>
+      )}
+
+      {/* SECTION F — Operational Summary Strip */}
+      {canViewOperations && (
+        <div className="bg-white rounded-[12px] border border-[#DDE3E8] shadow-[0_1px_2px_rgba(16,24,40,0.04)] px-5 py-3.5 flex flex-wrap items-center gap-6 sm:gap-10">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('production')}
+            className="flex items-center gap-3 text-left hover:opacity-80 transition"
+          >
+            <span className="text-[14.5px] font-medium text-[#526071]">Production today</span>
+            <span className="font-financial text-[19px] font-bold text-[#101828]">
+              {stats.crushingProductionTodayMt.toLocaleString('en-IN')} t
+            </span>
+          </button>
+
+          <div className="hidden sm:block h-5 w-px bg-[#E5E7EB]" />
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('inventory')}
+            className="flex items-center gap-3 text-left hover:opacity-80 transition"
+          >
+            <span className="text-[14.5px] font-medium text-[#526071]">Finished stock</span>
+            <span className="font-financial text-[19px] font-bold text-[#101828]">
+              {stats.finishedStockMt.toLocaleString('en-IN')} t
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

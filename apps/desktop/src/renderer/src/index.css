@@ -1,46 +1,109 @@
+@import '@fontsource-variable/dm-sans';
+@import '@fontsource-variable/source-sans-3';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --qb-primary: #1765BD;
-  --qb-primary-hover: #1455A0;
-  --qb-active-nav: #EAF3FF;
+  /* Fonts */
+  --qb-font-display: 'DM Sans Variable', 'DM Sans', system-ui, -apple-system, sans-serif;
+  --qb-font-sans: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, -apple-system, sans-serif;
+
+  /* Brand Colours */
+  --qb-primary: #087A40;
+  --qb-primary-hover: #066536;
+  --qb-primary-dark: #064E2B;
+  --qb-light-green: #E8F7EE;
+  --qb-active-nav: #DCF5E5;
+
+  /* Application Colours */
+  --qb-workspace: #F5F7F8;
   --qb-sidebar: #FFFFFF;
-  --qb-sidebar-hover: #F5F6F8;
-  --qb-sidebar-active: #EAF3FF;
-  --qb-workspace: #F5F6F8;
+  --qb-sidebar-hover: #F5F7F8;
+  --qb-sidebar-active: #DCF5E5;
+  --qb-header: #FFFFFF;
   --qb-surface: #FFFFFF;
   --qb-surface-subtle: #F8FAFC;
-  --qb-border: #E2E6EB;
-  --qb-text-primary: #161E2D;
-  --qb-text-secondary: #687385;
-  --qb-text-muted: #8A94A4;
-  --qb-success: #16B981;
-  --qb-warning: #F59E0B;
+  --qb-border: #DDE3E8;
+  --qb-divider: #E5E7EB;
+  --qb-text-primary: #101828;
+  --qb-text-secondary: #526071;
+  --qb-text-muted: #667085;
+
+  /* Status & Chart Colours */
+  --qb-success: #16A34A;
+  --qb-warning: #D97706;
   --qb-danger: #DC2626;
-  --qb-info: #3B82F6;
+  --qb-info: #2563EB;
+  --qb-chart-received: #138447;
+  --qb-chart-paid: #D9A62E;
 }
 
 @layer base {
+  html,
   body {
-    @apply bg-erp-bg text-erp-text font-sans antialiased select-none;
+    font-family: var(--qb-font-sans);
     background-color: var(--qb-workspace);
     color: var(--qb-text-primary);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--qb-font-display);
+    color: var(--qb-text-primary);
+  }
+
+  label {
+    font-family: var(--qb-font-sans);
+  }
+
+  input,
+  select,
+  textarea {
+    font-family: var(--qb-font-sans);
+    font-size: 15px;
+  }
+
+  table th {
+    font-family: var(--qb-font-sans);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  table td {
+    font-family: var(--qb-font-sans);
+    font-size: 14.5px;
+    font-weight: 400;
   }
 }
 
 @layer utilities {
+  .font-display {
+    font-family: var(--qb-font-display);
+  }
+
+  .font-financial {
+    font-family: var(--qb-font-display);
+    font-variant-numeric: tabular-nums;
+  }
+
   .font-tabular {
     font-variant-numeric: tabular-nums;
   }
 
   .focus-primary {
-    @apply focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary;
+    @apply focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary;
   }
 
   .focus-gold {
-    @apply focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary;
+    @apply focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary;
   }
 }
 

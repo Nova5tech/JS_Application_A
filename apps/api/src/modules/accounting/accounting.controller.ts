@@ -14,7 +14,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserProfileDto } from '@quarrybooks/shared';
+import { UserProfileDto, ChequeStatus } from '@quarrybooks/shared';
 
 @Controller('accounting')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -81,5 +81,67 @@ export class AccountingController {
     @CurrentUser() user: UserProfileDto
   ) {
     return this.accountingService.reconcileBrs(dto, user.id);
+  }
+
+  @Get('brs/summary')
+  @RequirePermissions('accounts:view')
+  async getBrsSummary(
+    @Query('companyId') companyId: string,
+    @Query('bankLedgerId') bankLedgerId: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('statementBalance') statementBalance?: string
+  ) {
+    return this.accountingService.getBrsSummary(companyId, bankLedgerId, startDate, endDate, statementBalance);
+  }
+
+  @Get('cash-book')
+  @RequirePermissions('accounts:view')
+  async getCashBook(
+    @Query('companyId') companyId: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string
+  ) {
+    return this.accountingService.getCashBook(companyId, startDate, endDate);
+  }
+
+  @Get('bank-book')
+  @RequirePermissions('accounts:view')
+  async getBankBook(
+    @Query('companyId') companyId: string,
+    @Query('bankLedgerId') bankLedgerId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string
+  ) {
+    return this.accountingService.getBankBook(companyId, bankLedgerId, startDate, endDate);
+  }
+
+  @Get('cheques')
+  @RequirePermissions('accounts:view')
+  async getCheques(
+    @Query('companyId') companyId: string,
+    @Query('status') status?: ChequeStatus
+  ) {
+    return this.accountingService.getCheques(companyId, status);
+  }
+
+  @Post('cheques/:id/status')
+  @RequirePermissions('accounts:edit')
+  async updateChequeStatus(
+    @Param('id') id: string,
+    @Body('status') status: ChequeStatus,
+    @CurrentUser() user: UserProfileDto
+  ) {
+    return this.accountingService.updateChequeStatus(id, status, user.id);
+  }
+
+  @Post('cheques/:id/bounce')
+  @RequirePermissions('accounts:edit')
+  async bounceCheque(
+    @Param('id') id: string,
+    @Body() body: { reason: string; bounceCharges?: string },
+    @CurrentUser() user: UserProfileDto
+  ) {
+    return this.accountingService.bounceCheque(id, body.reason, body.bounceCharges, user.id);
   }
 }

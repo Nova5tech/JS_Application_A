@@ -18,6 +18,20 @@ interface CompanyContextType {
 }
 
 const getTodayIsoDate = (): string => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to local date
+  }
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -59,7 +73,7 @@ export const CompanyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activeFY, setActiveFY] = useState<FinancialYearDto | null>(() => financialYears[0]);
   const [workingDate, setWorkingDateState] = useState<string>(() => {
     try {
-      const saved = localStorage.getItem(WORKING_DATE_STORAGE_KEY);
+      const saved = sessionStorage.getItem(WORKING_DATE_STORAGE_KEY);
       if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved)) {
         return saved;
       }
@@ -129,7 +143,7 @@ export const CompanyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     setWorkingDateState(date);
     try {
-      localStorage.setItem(WORKING_DATE_STORAGE_KEY, date);
+      sessionStorage.setItem(WORKING_DATE_STORAGE_KEY, date);
     } catch {
       // Ignore storage errors
     }
@@ -139,7 +153,7 @@ export const CompanyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const today = getTodayIsoDate();
     setWorkingDateState(today);
     try {
-      localStorage.removeItem(WORKING_DATE_STORAGE_KEY);
+      sessionStorage.removeItem(WORKING_DATE_STORAGE_KEY);
     } catch {
       // Ignore storage errors
     }

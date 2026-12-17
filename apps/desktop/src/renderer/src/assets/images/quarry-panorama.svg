@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 420" fill="none" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="bgFade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#EAF8EF" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+  <rect width="1440" height="420" fill="url(#bgFade)"/>
+  <!-- Distant Rolling Quarry Hills -->
+  <path d="M0 240 Q180 185 360 225 T740 215 T1120 200 T1440 230" stroke="#0B8043" stroke-opacity="0.16" stroke-width="1.4"/>
+  <path d="M0 275 Q220 230 460 265 T920 250 T1440 265" stroke="#0B8043" stroke-opacity="0.14" stroke-width="1.2"/>
+
+  <!-- Left: Stepped Stone Quarry Benches & Rock Strata -->
+  <g stroke="#0B8043" stroke-opacity="0.34" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Bench 1 (Upper) -->
+    <path d="M0 155 L110 155 L145 190 L280 195 L320 230 L420 235"/>
+    <path d="M25 155 L35 190 M70 155 L82 188 M175 192 L188 228 M235 194 L250 230"/>
+    <!-- Bench 2 (Middle) -->
+    <path d="M0 205 L95 205 L130 245 L270 248 L315 288 L450 295"/>
+    <path d="M40 205 L52 245 M90 205 L106 245 M160 246 L174 286 M225 247 L240 288"/>
+    <!-- Bench 3 (Lower) -->
+    <path d="M0 265 L120 268 L165 315 L320 318 L370 365 L510 372"/>
+    <path d="M55 267 L70 314 M110 268 L128 315 M205 316 L222 362 M275 317 L292 364"/>
+    <!-- Quarry Foreground Boulders -->
+    <polygon points="18,395 48,358 95,354 128,382 118,410 24,410" fill="#EAF8EF" fill-opacity="0.65"/>
+    <path d="M48 358 L68 384 L118 382 M68 384 L58 410"/>
+    <polygon points="138,402 162,374 198,376 218,398 205,414 142,414" fill="#EAF8EF" fill-opacity="0.5"/>
+    <polygon points="228,406 250,386 280,388 292,408" fill="#EAF8EF" fill-opacity="0.45"/>
+    <!-- Haul Road Curves -->
+    <path d="M0 345 Q190 335 360 390 T680 412" stroke-opacity="0.24"/>
+  </g>
+
+  <!-- Right: Stone Crushing Plant, Screen Tower, Conveyor & Tipper Truck -->
+  <g stroke="#0B8043" stroke-opacity="0.38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Crushing Plant Quarry Backdrop -->
+    <path d="M980 220 L1060 185 L1180 180 L1270 148 L1390 152 L1440 175" stroke-opacity="0.22"/>
+    <path d="M1040 225 L1120 225 L1155 262 L1340 262 L1380 295 L1440 295" stroke-opacity="0.22"/>
+
+    <!-- Primary Hopper & Crusher Tower -->
+    <rect x="1220" y="138" width="76" height="44" fill="#FFFFFF" fill-opacity="0.8"/>
+    <polygon points="1214,138 1258,118 1302,138" fill="#EAF8EF" fill-opacity="0.7"/>
+    <line x1="1226" y1="182" x2="1226" y2="305"/>
+    <line x1="1290" y1="182" x2="1290" y2="305"/>
+    <line x1="1258" y1="182" x2="1258" y2="305"/>
+    <!-- Cross Bracing -->
+    <path d="M1226 190 L1258 235 L1290 190 M1226 235 L1258 280 L1290 235 M1226 280 L1258 235 L1290 280"/>
+    <!-- Secondary Screen Unit -->
+    <rect x="1032" y="218" width="54" height="30" fill="#FFFFFF" fill-opacity="0.8"/>
+    <line x1="1038" y1="248" x2="1038" y2="312"/>
+    <line x1="1080" y1="248" x2="1080" y2="312"/>
+    <path d="M1038 255 L1080 295 M1080 255 L1038 295"/>
+
+    <!-- Inclined Main Conveyor Belt -->
+    <line x1="1086" y1="230" x2="1220" y2="156"/>
+    <line x1="1086" y1="238" x2="1220" y2="164"/>
+    <path d="M1110 220 L1110 308 M1155 196 L1155 308 M1195 174 L1195 308" stroke-opacity="0.28"/>
+
+    <!-- Secondary Discharge Conveyor -->
+    <line x1="1296" y1="176" x2="1390" y2="232"/>
+    <line x1="1296" y1="184" x2="1386" y2="238"/>
+
+    <!-- Aggregate Stockpile Cones -->
+    <polygon points="1010,322 1060,278 1112,322" fill="#EAF8EF" fill-opacity="0.65"/>
+    <polygon points="1335,322 1388,268 1440,322" fill="#EAF8EF" fill-opacity="0.65"/>
+    <polygon points="1165,320 1205,290 1245,320" fill="#EAF8EF" fill-opacity="0.55"/>
+
+    <!-- Tipper Truck (Foreground Right) -->
+    <g transform="translate(1155, 315)">
+      <!-- Dump Body -->
+      <polygon points="28,12 106,12 112,42 24,42" fill="#FFFFFF" fill-opacity="0.9"/>
+      <path d="M36,12 Q68,2 98,12" fill="#EAF8EF" fill-opacity="0.7"/>
+      <line x1="48" y1="14" x2="48" y2="40"/>
+      <line x1="72" y1="14" x2="72" y2="40"/>
+      <line x1="92" y1="14" x2="92" y2="40"/>
+      <!-- Cab -->
+      <path d="M114,20 L138,20 L146,34 L146,48 L114,48 Z" fill="#FFFFFF" fill-opacity="0.9"/>
+      <polygon points="119,24 135,24 141,33 119,33" fill="#EAF8EF" fill-opacity="0.7"/>
+      <!-- Chassis -->
+      <rect x="20" y="42" width="126" height="7" fill="#EAF8EF" fill-opacity="0.8"/>
+      <!-- Wheels -->
+      <circle cx="42" cy="54" r="10" fill="#FFFFFF"/>
+      <circle cx="42" cy="54" r="4.5"/>
+      <circle cx="66" cy="54" r="10" fill="#FFFFFF"/>
+      <circle cx="66" cy="54" r="4.5"/>
+      <circle cx="128" cy="54" r="10" fill="#FFFFFF"/>
+      <circle cx="128" cy="54" r="4.5"/>
+    </g>
+
+    <!-- Haul Road -->
+    <path d="M920 408 Q1120 368 1440 385" stroke-opacity="0.25"/>
+  </g>
+</svg>

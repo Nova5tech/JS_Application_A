@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { UserProfileDto, RoleName } from '@quarrybooks/shared';
 import { apiClient } from '../services/api/client';
 
@@ -17,17 +17,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserProfileDto | null>(() => {
-    // Default initial seed user for offline/development desktop convenience
-    return {
-      id: '10000000-0000-0000-0000-000000000001',
-      username: 'admin',
-      fullName: 'Super Administrator',
-      roles: [RoleName.SUPER_ADMIN],
-      permissions: ['*'],
-      isActive: true
-    };
-  });
+  const [user, setUser] = useState<UserProfileDto | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 

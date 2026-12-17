@@ -78,6 +78,32 @@ export class CreatePurchaseBillRequestDto {
 
   @IsOptional()
   @IsString()
+  billCategory?: 'INVENTORY_PURCHASE' | 'OPERATING_EXPENSE';
+
+  @IsOptional()
+  @IsString()
+  expenseLedgerId?: string;
+
+  @IsOptional()
+  @IsString()
+  tdsSection?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  tdsRatePercent?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  tdsAmount?: number;
+
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
+
+  @IsOptional()
+  @IsString()
   remarks?: string;
 
   @IsArray()

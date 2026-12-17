@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 132" fill="none">
+  <polygon points="60,2 115,34 115,98 60,130 5,98 5,34" fill="#087A40"/>
+  <polygon points="60,10 108,38 108,94 60,122 12,94 12,38" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="60" y="79" text-anchor="middle" fill="#FFFFFF" font-family="'DM Sans', Arial, sans-serif" font-weight="800" font-size="44" letter-spacing="-1">JS</text>
+</svg>

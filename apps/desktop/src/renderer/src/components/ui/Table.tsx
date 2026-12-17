@@ -97,8 +97,8 @@ export function DataTable<T>({
     <div className={`flex flex-col rounded-lg border border-qbgray-border bg-white shadow-sm ${className}`}>
       {/* Scrollable Container with Isolated Horizontal Affordance */}
       <div className="overflow-x-auto min-w-0">
-        <table className="w-full text-xs text-left border-collapse">
-          <thead className="bg-[#FAFAFA] border-b border-qbgray-border text-charcoal-800 font-bold uppercase tracking-wider text-[10px] select-none">
+        <table className="w-full text-[15px] text-left border-collapse">
+          <thead className="bg-[#F8FAFC] border-b border-[#E5E7EB] text-[#526071] font-semibold text-[14.5px] select-none">
             <tr>
               {columns.map((col, idx) => (
                 <th

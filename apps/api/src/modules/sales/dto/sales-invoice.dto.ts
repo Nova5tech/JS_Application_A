@@ -93,6 +93,28 @@ export class CreateSalesInvoiceRequestDto {
   creditDays?: number;
 
   @IsOptional()
+  @IsNumber()
+  @Min(0)
+  freightCharges?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  loadingCharges?: number;
+
+  @IsOptional()
+  @IsString()
+  transporterName?: string;
+
+  @IsOptional()
+  @IsString()
+  saleType?: 'CREDIT' | 'ADVANCE';
+
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
+
+  @IsOptional()
   @IsString()
   remarks?: string;
 

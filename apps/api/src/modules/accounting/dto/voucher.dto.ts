@@ -7,7 +7,7 @@ import {
   ValidateNested
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { VoucherType } from '@quarrybooks/shared';
+import { VoucherType, PaymentMethod } from '@quarrybooks/shared';
 
 export class VoucherLineInputDto {
   @IsNotEmpty({ message: 'Ledger ID is required' })
@@ -53,6 +53,31 @@ export class CreateVoucherDto {
   @IsOptional()
   @IsString()
   referenceNo?: string;
+
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
+
+  @IsOptional()
+  @IsString()
+  instrumentDate?: string;
+
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
+
+  @IsOptional()
+  @IsString()
+  partyId?: string;
+
+  @IsOptional()
+  chequeDetails?: {
+    chequeNumber: string;
+    chequeDate: string;
+    dueDate?: string;
+    bankName: string;
+    partyName?: string;
+  };
 
   @IsArray()
   @ValidateNested({ each: true })

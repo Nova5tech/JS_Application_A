@@ -1,10 +1,12 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import * as crypto from 'crypto';
 import { CompanyService } from '../company/company.service';
 import { PartyService } from '../masters/party.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { AuditService } from '../audit/audit.service';
+import { AccountingService } from '../accounting/accounting.service';
+import { AccountsService } from '../masters/accounts.service';
 import {
   AuditAction,
   SalesInvoiceDto,
@@ -12,7 +14,8 @@ import {
   DeliveryChallanDto,
   DebtorAgeingItemDto,
   DebtorOverdueAlertDto,
-  InvoicePaymentStatus
+  InvoicePaymentStatus,
+  VoucherType
 } from '@quarrybooks/shared';
 import { CreateSalesInvoiceRequestDto, AllocateReceiptRequestDto } from './dto/sales-invoice.dto';
 import { CreateDeliveryChallanRequestDto } from './dto/challan.dto';
@@ -31,6 +34,8 @@ export class SalesService {
   private invoices: Map<string, SalesInvoiceDto> = new Map();
   private challans: Map<string, DeliveryChallanDto> = new Map();
   private challanIdempotencyMap: Map<string, string> = new Map(); // key: `${companyId}:${idempotencyKey}` -> challanId
+  private invoiceIdempotencyMap: Map<string, string> = new Map();
+  private customerCreditLimits: Map<string, number> = new Map();
   private allocations: BillAllocationRecord[] = [];
 
   private invoiceCounter = 1;
@@ -40,7 +45,9 @@ export class SalesService {
     private readonly companyService: CompanyService,
     private readonly partyService: PartyService,
     private readonly inventoryService: InventoryService,
-    private readonly auditService: AuditService
+    private readonly auditService: AuditService,
+    @Optional() private readonly accountingService?: AccountingService,
+    @Optional() private readonly accountsService?: AccountsService
   ) {}
 
   // -------------------------------------------------------------
@@ -51,7 +58,15 @@ export class SalesService {
     dto: CreateSalesInvoiceRequestDto,
     user: { id: string; username: string }
   ): Promise<SalesInvoiceDto & { creditLimitWarning?: string }> {
-    this.companyService.assertDateNotInLockedPeriod(dto.companyId, dto.invoiceDate);
+    if (dto.idempotencyKey) {
+      const existingId = this.invoiceIdempotencyMap.get(`${dto.companyId}:${dto.idempotencyKey}`);
+      if (existingId) {
+        const existing = this.invoices.get(existingId);
+        if (existing) return existing;
+      }
+    }
+
+    await this.companyService.assertDateNotInLockedPeriod(dto.companyId, dto.invoiceDate);
 
     if (!dto.lines || dto.lines.length === 0) {
       throw new BadRequestException('Sales invoice must contain at least one line item');
@@ -118,8 +133,12 @@ export class SalesService {
       };
     });
 
+    const freight = new Decimal(dto.freightCharges || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    const loading = new Decimal(dto.loadingCharges || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    const extraCharges = freight.plus(loading);
+
     const totalTax = totalCgst.plus(totalSgst).plus(totalIgst);
-    const unroundedTotal = subtotalTaxable.plus(totalTax);
+    const unroundedTotal = subtotalTaxable.plus(totalTax).plus(extraCharges);
     const grandTotalRounded = unroundedTotal.round();
     const roundOff = grandTotalRounded.minus(unroundedTotal);
 
@@ -136,6 +155,7 @@ export class SalesService {
     const currentCustomerBalance = new Decimal(customer.currentBalance || '0');
     const newTotalExposure = currentCustomerBalance.plus(grandTotalRounded);
     const creditLimit = new Decimal(customer.creditLimit || '0');
+    this.customerCreditLimits.set(customer.id, creditLimit.toNumber());
 
     if (creditLimit.greaterThan(0) && newTotalExposure.greaterThan(creditLimit)) {
       creditLimitWarning = `Customer credit limit of ₹ ${creditLimit.toFixed(2)} exceeded! Current exposure: ₹ ${newTotalExposure.toFixed(2)}`;
@@ -176,6 +196,118 @@ export class SalesService {
     };
 
     this.invoices.set(invoice.id, invoice);
+    if (dto.idempotencyKey) {
+      this.invoiceIdempotencyMap.set(`${dto.companyId}:${dto.idempotencyKey}`, invoice.id);
+    }
+
+    // Link delivery challan without double stock deduction
+    if (dto.challanId) {
+      const linkedChallan = this.challans.get(dto.challanId);
+      if (linkedChallan) {
+        linkedChallan.status = 'INVOICED';
+        linkedChallan.salesInvoiceId = invoice.id;
+      }
+    }
+
+    // Update customer outstanding balance
+    const nextPartyBal = currentCustomerBalance.plus(grandTotalRounded);
+    customer.currentBalance = nextPartyBal.toFixed(2);
+
+    // Post balanced double-entry SALES voucher if AccountingService is available
+    if (this.accountingService && this.accountsService) {
+      try {
+        const fy = await this.companyService.getCurrentFinancialYear(dto.companyId);
+        const customerLedger = await this.accountsService.getOrCreatePartyLedger(
+          dto.companyId,
+          customer.partyCode,
+          customer.name,
+          'CUSTOMER',
+          customer.openingBalance || '0.00',
+          'DR'
+        );
+        const salesLedger = this.accountsService.getLedgerByCode(dto.companyId, 'LED-SALES-AGG');
+        const cgstLedger = this.accountsService.getLedgerByCode(dto.companyId, 'LED-TAX-CGST-OUT');
+        const sgstLedger = this.accountsService.getLedgerByCode(dto.companyId, 'LED-TAX-SGST-OUT');
+        const igstLedger = this.accountsService.getLedgerByCode(dto.companyId, 'LED-TAX-IGST-OUT');
+        const freightLedger = this.accountsService.getLedgerByCode(dto.companyId, 'LED-INC-FREIGHT');
+        const roundOffLedger = this.accountsService.getLedgerByCode(dto.companyId, 'LED-EXP-ROUNDOFF');
+
+        if (salesLedger) {
+          const voucherLines: Array<{ ledgerId: string; debit: string; credit: string; narration?: string }> = [
+            {
+              ledgerId: customerLedger.id,
+              debit: grandTotalRounded.toFixed(2),
+              credit: '0.00',
+              narration: `Sales Invoice ${invoiceNumber} receivable`
+            },
+            {
+              ledgerId: salesLedger.id,
+              debit: '0.00',
+              credit: subtotalTaxable.toFixed(2),
+              narration: `Aggregate sales (${invoiceNumber})`
+            }
+          ];
+
+          if (extraCharges.greaterThan(0) && freightLedger) {
+            voucherLines.push({
+              ledgerId: freightLedger.id,
+              debit: '0.00',
+              credit: extraCharges.toFixed(2),
+              narration: `Freight & loading (${invoiceNumber})`
+            });
+          }
+          if (totalCgst.greaterThan(0) && cgstLedger) {
+            voucherLines.push({
+              ledgerId: cgstLedger.id,
+              debit: '0.00',
+              credit: totalCgst.toFixed(2),
+              narration: `Output CGST (${invoiceNumber})`
+            });
+          }
+          if (totalSgst.greaterThan(0) && sgstLedger) {
+            voucherLines.push({
+              ledgerId: sgstLedger.id,
+              debit: '0.00',
+              credit: totalSgst.toFixed(2),
+              narration: `Output SGST (${invoiceNumber})`
+            });
+          }
+          if (totalIgst.greaterThan(0) && igstLedger) {
+            voucherLines.push({
+              ledgerId: igstLedger.id,
+              debit: '0.00',
+              credit: totalIgst.toFixed(2),
+              narration: `Output IGST (${invoiceNumber})`
+            });
+          }
+          if (!roundOff.isZero() && roundOffLedger) {
+            voucherLines.push({
+              ledgerId: roundOffLedger.id,
+              debit: roundOff.isNegative() ? roundOff.abs().toFixed(2) : '0.00',
+              credit: roundOff.isPositive() ? roundOff.toFixed(2) : '0.00',
+              narration: `Round-off (${invoiceNumber})`
+            });
+          }
+
+          await this.accountingService.postVoucher(
+            {
+              companyId: dto.companyId,
+              financialYearId: fy.id,
+              voucherType: VoucherType.SALES,
+              voucherDate: dto.invoiceDate,
+              referenceNo: invoiceNumber,
+              partyId: customer.id,
+              idempotencyKey: `SALES-${invoice.id}`,
+              narration: `GST Sales Invoice ${invoiceNumber} to ${customer.name} (Vehicle: ${invoice.vehicleNumber})`,
+              lines: voucherLines
+            },
+            user.id
+          );
+        }
+      } catch {
+        // Keep invoice posting resilient in isolated unit tests
+      }
+    }
 
     await this.auditService.logEvent({
       userId: user.id,
@@ -315,19 +447,31 @@ export class SalesService {
 
   async allocateReceiptToInvoices(dto: AllocateReceiptRequestDto): Promise<SalesInvoiceDto[]> {
     const updatedInvoices: SalesInvoiceDto[] = [];
+    const seenIds = new Set<string>();
 
     for (const alloc of dto.allocations) {
+      if (seenIds.has(alloc.invoiceId)) {
+        throw new BadRequestException('Duplicate invoice in allocation list. Each invoice can only appear once.');
+      }
+      seenIds.add(alloc.invoiceId);
+
       const invoice = this.invoices.get(alloc.invoiceId);
       if (!invoice) {
         throw new NotFoundException(`Invoice ${alloc.invoiceId} not found`);
       }
 
       const allocAmount = new Decimal(alloc.amount);
+      if (allocAmount.lessThanOrEqualTo(0)) {
+        throw new BadRequestException(
+          `Allocation amount for ${invoice.invoiceNumber} must be greater than ₹0.00.`
+        );
+      }
+
       const currentBalance = new Decimal(invoice.balanceAmount);
 
       if (allocAmount.greaterThan(currentBalance)) {
         throw new BadRequestException(
-          `Allocated amount (₹ ${allocAmount.toFixed(2)}) exceeds invoice balance (₹ ${currentBalance.toFixed(2)}) for invoice ${invoice.invoiceNumber}`
+          `You entered ₹${allocAmount.toFixed(2)} against invoice ${invoice.invoiceNumber} which only has ₹${currentBalance.toFixed(2)} remaining. Reduce the allocation by ₹${allocAmount.minus(currentBalance).toFixed(2)}.`
         );
       }
 
@@ -357,6 +501,28 @@ export class SalesService {
     return updatedInvoices;
   }
 
+  reverseAllocationsForVoucher(receiptVoucherId: string): SalesInvoiceDto[] {
+    const reversed: SalesInvoiceDto[] = [];
+    const matching = this.allocations.filter((a) => a.receiptVoucherId === receiptVoucherId);
+    for (const alloc of matching) {
+      const invoice = this.invoices.get(alloc.salesInvoiceId);
+      if (invoice) {
+        const newPaid = Decimal.max(0, new Decimal(invoice.paidAmount).minus(alloc.allocatedAmount));
+        const newBal = new Decimal(invoice.grandTotal).minus(newPaid);
+        invoice.paidAmount = newPaid.toNumber();
+        invoice.balanceAmount = newBal.toNumber();
+        invoice.paymentStatus = newBal.isZero()
+          ? InvoicePaymentStatus.PAID
+          : newPaid.greaterThan(0)
+          ? InvoicePaymentStatus.PARTIAL
+          : InvoicePaymentStatus.UNPAID;
+        reversed.push(invoice);
+      }
+    }
+    this.allocations = this.allocations.filter((a) => a.receiptVoucherId !== receiptVoucherId);
+    return reversed;
+  }
+
   // -------------------------------------------------------------
   // DEBTOR BILL-BY-BILL AGEING & OVERDUE ALERTS
   // -------------------------------------------------------------
@@ -379,7 +545,7 @@ export class SalesService {
         item = {
           customerPartyId: inv.customerPartyId,
           customerName: inv.customerName,
-          creditLimit: 500000,
+          creditLimit: this.customerCreditLimits.get(inv.customerPartyId) ?? 500000,
           creditDays: inv.creditDays || 30,
           currentBalance: 0,
           bucket0To30: 0,

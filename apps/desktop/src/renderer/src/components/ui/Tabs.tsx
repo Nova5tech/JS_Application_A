@@ -20,7 +20,7 @@ export const Tabs: React.FC<TabsProps> = ({
   className = ''
 }) => {
   return (
-    <div className={`flex border-b border-qbgray-border space-x-6 text-xs font-semibold ${className}`}>
+    <div className={`flex flex-wrap border-b border-erp-border gap-x-6 gap-y-1 text-[13px] font-medium ${className}`}>
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
@@ -29,15 +29,15 @@ export const Tabs: React.FC<TabsProps> = ({
             onClick={() => onChange(tab.id)}
             className={`pb-2.5 transition flex items-center gap-1.5 focus:outline-none ${
               isActive
-                ? 'border-b-2 border-gold text-charcoal-900 font-bold'
-                : 'text-qbgray-muted hover:text-charcoal-900 border-b-2 border-transparent'
+                ? 'border-b-2 border-primary text-primary-dark font-semibold'
+                : 'text-erp-secondary hover:text-erp-text border-b-2 border-transparent'
             }`}
           >
             <span>{tab.label}</span>
             {tab.count !== undefined && (
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                  isActive ? 'bg-amber-100 text-charcoal-900 font-bold' : 'bg-gray-100 text-gray-500'
+                  isActive ? 'bg-primary-light text-primary-dark font-bold' : 'bg-gray-100 text-gray-500'
                 }`}
               >
                 {tab.count}

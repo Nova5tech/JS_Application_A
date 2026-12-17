@@ -21,11 +21,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumb items={breadcrumbs} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[22px] sm:text-2xl font-bold text-erp-text tracking-tight leading-tight">
+          <h1 className="font-display text-[26px] font-bold text-[#101828] tracking-tight leading-tight">
             {title}
           </h1>
           {subtitle && (
-            <p className="text-xs sm:text-[13px] text-erp-secondary mt-0.5">{subtitle}</p>
+            <p className="text-[14.5px] text-[#526071] mt-0.5">{subtitle}</p>
           )}
         </div>
         {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}

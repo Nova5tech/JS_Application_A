@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Eye } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Eye, ArrowLeft } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CompanyProvider, useCompany } from './context/CompanyContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -8,7 +8,7 @@ import { Header } from './components/common/Header';
 import { LoginView } from './components/common/LoginView';
 import { OverdueModal } from './components/common/OverdueModal';
 
-import { ToastProvider } from './components/ui';
+import { Breadcrumb, ToastProvider } from './components/ui';
 
 // Modular Workspace Views
 import { DashboardView } from './modules/dashboard/DashboardView';
@@ -24,30 +24,42 @@ import { AdminView } from './modules/admin/AdminView';
 import { VehicleView } from './modules/vehicles/VehicleView';
 
 const MODULE_NAMES: Record<string, string> = {
-  dashboard: 'Operational & Financial Dashboard',
-  vehicles: 'Vehicle & Gate Operations',
-  masters: 'Master Registers & UOM Catalog',
-  purchases: 'Purchases & Weighbridge Inward',
-  production: 'Crushing Plant Production & Yield',
-  sales: 'Sales Invoicing & Outward Dispatch',
-  inventory: 'Stockpile Balances & Yard Inventory',
-  accounts: 'Bank & Double-Entry Vouchers',
-  outstanding: 'Receivables & Payables Ageing',
-  reports: 'GST Statutory Registers & Financial Statements',
-  admin: 'System Administration & Security Controls'
+  dashboard: 'Business overview',
+  sales: 'Sales',
+  purchases: 'Purchases',
+  expenses: 'Expenses',
+  accounts: 'Banking',
+  'accounts:receipt': 'Money Received',
+  'accounts:payment': 'Money Paid',
+  outstanding: 'Outstanding',
+  attention: 'Needs Attention',
+  accounting: 'Accounting',
+  tax: 'Tax Management',
+  inventory: 'Inventory',
+  production: 'Production',
+  vehicles: 'Dispatch & Weighbridge',
+  reports: 'Reports',
+  masters: 'Masters',
+  admin: 'Settings'
 };
 
 const TAB_PERMISSIONS: Record<string, string> = {
   dashboard: 'dashboard:view',
-  vehicles: 'vehicles:view',
-  masters: 'masters:view',
-  purchases: 'purchases:view',
-  production: 'production:view',
   sales: 'sales:view',
-  inventory: 'inventory:view',
+  purchases: 'purchases:view',
+  expenses: 'accounts:view',
   accounts: 'accounts:view',
+  'accounts:receipt': 'accounts:view',
+  'accounts:payment': 'accounts:view',
   outstanding: 'outstanding:view',
+  attention: 'outstanding:view',
+  accounting: 'accounts:view',
+  tax: 'reports:view',
+  inventory: 'inventory:view',
+  production: 'production:view',
+  vehicles: 'vehicles:view',
   reports: 'reports:view',
+  masters: 'masters:view',
   admin: 'admin:view'
 };
 
@@ -58,6 +70,13 @@ const MainShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [showOverdueModal, setShowOverdueModal] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (!user) return;
@@ -70,7 +89,7 @@ const MainShell: React.FC = () => {
     }
   }, [user, activeTab, hasPermission]);
 
-  // If unauthenticated, show secure enterprise login
+  // If unauthenticated, show QuarryBooks quarry login
   if (!user) {
     return <LoginView />;
   }
@@ -92,9 +111,19 @@ const MainShell: React.FC = () => {
       case 'inventory':
         return <InventoryView />;
       case 'accounts':
-        return <AccountingView />;
+        return <AccountingView initialTab="brs" />;
+      case 'accounts:receipt':
+        return <AccountingView initialTab="receipt" />;
+      case 'accounts:payment':
+      case 'expenses':
+        return <AccountingView initialTab="payment" />;
+      case 'accounting':
+        return <AccountingView initialTab="journal" />;
       case 'outstanding':
+      case 'attention':
         return <OutstandingView />;
+      case 'tax':
+        return <ReportsView initialTab="gstr1" workspaceMode="tax" />;
       case 'reports':
         return <ReportsView />;
       case 'admin':
@@ -105,8 +134,8 @@ const MainShell: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-erp-bg text-erp-text font-sans antialiased">
-      {/* Collapsible Enterprise Sidebar */}
+    <div className="flex h-screen w-screen overflow-hidden bg-[#F5F7F8] text-[#101828] font-sans antialiased">
+      {/* Compact Left Sidebar */}
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -117,10 +146,10 @@ const MainShell: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
         {/* Top Header */}
         <Header
-          companyName={company?.name || 'Jetty Satyanarayana & Others'}
+          companyName={company?.name || 'Jetty Satyanarayana'}
           financialYearCode={activeFY?.code || '2026-27'}
           isPeriodLocked={activeFY?.isLocked || false}
           activeModuleName={MODULE_NAMES[activeTab] || 'QuarryBooks'}
@@ -130,16 +159,36 @@ const MainShell: React.FC = () => {
         />
 
         {/* Dynamic Module Body */}
-        <main className="flex-1 overflow-y-auto p-5 sm:p-6 bg-erp-bg">
+        <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-[#F5F7F8]">
           <div className="max-w-7xl mx-auto">
+            {activeTab !== 'dashboard' && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <Breadcrumb
+                  items={[
+                    { label: 'Overview', onClick: () => setActiveTab('dashboard') },
+                    { label: MODULE_NAMES[activeTab] || 'Workspace' }
+                  ]}
+                />
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('dashboard')}
+                  className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#087A40] hover:text-[#066536] transition"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to Overview</span>
+                </button>
+              </div>
+            )}
+
             {isReadOnly && (
-              <div className="mb-4 px-3.5 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-xs flex items-center gap-2">
+              <div className="mb-4 px-3.5 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[13px] flex items-center gap-2">
                 <Eye className="w-4 h-4 text-blue-600 shrink-0" />
                 <span>
                   <strong>View-Only Mode ({user.roles?.[0] || 'Auditor'}):</strong> You can inspect all ledgers, registers, and reports. Create, edit, delete, and approval actions are restricted.
                 </span>
               </div>
             )}
+
             <ErrorBoundary key={activeTab} fallbackTitle={`${MODULE_NAMES[activeTab] || 'Workspace'} View Error`}>
               {renderActiveModule()}
             </ErrorBoundary>

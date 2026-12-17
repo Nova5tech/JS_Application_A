@@ -60,4 +60,35 @@ export class FinancialReportsController {
     if (!reportType) throw new BadRequestException('reportType query parameter is required');
     return this.reportsService.exportReportCsv(reportType, companyId);
   }
+
+  @Get('dashboard-summary')
+  async getDashboardSummary(
+    @Query('companyId') companyId: string,
+    @Query('date') date?: string
+  ) {
+    if (!companyId) throw new BadRequestException('companyId query parameter is required');
+    return this.reportsService.getDashboardSummary(companyId, date);
+  }
+
+  @Get('sales-analysis')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.ACCOUNTANT, RoleName.AUDITOR, RoleName.BILLING_OPERATOR)
+  async getSalesAnalysis(
+    @Query('companyId') companyId: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string
+  ) {
+    if (!companyId) throw new BadRequestException('companyId query parameter is required');
+    return this.reportsService.getSalesAnalysis(companyId, fromDate, toDate);
+  }
+
+  @Get('purchase-analysis')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.ACCOUNTANT, RoleName.AUDITOR)
+  async getPurchaseAnalysis(
+    @Query('companyId') companyId: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string
+  ) {
+    if (!companyId) throw new BadRequestException('companyId query parameter is required');
+    return this.reportsService.getPurchaseAnalysis(companyId, fromDate, toDate);
+  }
 }

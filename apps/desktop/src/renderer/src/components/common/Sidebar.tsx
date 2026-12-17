@@ -1,52 +1,58 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
-  LayoutDashboard,
-  Building2,
-  ShoppingCart,
-  Factory,
-  Receipt,
-  Boxes,
-  BookOpen,
-  AlertCircle,
+  Home,
   FileText,
-  Shield,
+  ShoppingCart,
+  Receipt,
+  Landmark,
+  Layers,
+  BookOpen,
+  Percent,
+  Boxes,
+  Factory,
+  Truck,
+  BarChart3,
+  Database,
+  Settings,
   ChevronLeft,
-  ChevronRight,
-  ChevronDown,
-  LogOut,
-  Pickaxe,
-  Truck
+  ChevronRight
 } from 'lucide-react';
 import { UserProfileDto, RoleName } from '@quarrybooks/shared';
 import quarryCrusherSidebarAsset from '../../assets/images/quarry-crusher-sidebar.jpg';
+import { AppLogo } from './AppLogo';
 
 export interface NavItem {
   id: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   requiredPermission?: string;
-  group: 'overview' | 'operations' | 'finance' | 'system';
+  group: 'overview' | 'accounts' | 'operations' | 'management';
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'My Dashboard', icon: LayoutDashboard, requiredPermission: 'dashboard:view', group: 'overview' },
-  { id: 'outstanding', label: 'Needs Attention', icon: AlertCircle, requiredPermission: 'outstanding:view', group: 'overview' },
-  { id: 'vehicles', label: 'Vehicle & Gate Operations', icon: Truck, requiredPermission: 'vehicles:view', group: 'operations' },
-  { id: 'purchases', label: 'Purchases & Inward', icon: ShoppingCart, requiredPermission: 'purchases:view', group: 'operations' },
-  { id: 'production', label: 'Crushing Production', icon: Factory, requiredPermission: 'production:view', group: 'operations' },
-  { id: 'sales', label: 'Sales & Dispatch', icon: Receipt, requiredPermission: 'sales:view', group: 'operations' },
-  { id: 'inventory', label: 'Inventory & Stock', icon: Boxes, requiredPermission: 'inventory:view', group: 'operations' },
-  { id: 'masters', label: 'Masters', icon: Building2, requiredPermission: 'masters:view', group: 'finance' },
-  { id: 'accounts', label: 'Bank & Vouchers', icon: BookOpen, requiredPermission: 'accounts:view', group: 'finance' },
-  { id: 'reports', label: 'GST & Reports', icon: FileText, requiredPermission: 'reports:view', group: 'finance' },
-  { id: 'admin', label: 'Administration', icon: Shield, requiredPermission: 'admin:view', group: 'system' }
+  { id: 'dashboard', label: 'Overview', icon: Home, requiredPermission: 'dashboard:view', group: 'overview' },
+
+  { id: 'sales', label: 'Sales', icon: FileText, requiredPermission: 'sales:view', group: 'accounts' },
+  { id: 'purchases', label: 'Purchases', icon: ShoppingCart, requiredPermission: 'purchases:view', group: 'accounts' },
+  { id: 'expenses', label: 'Expenses', icon: Receipt, requiredPermission: 'accounts:view', group: 'accounts' },
+  { id: 'accounts', label: 'Banking', icon: Landmark, requiredPermission: 'accounts:view', group: 'accounts' },
+  { id: 'outstanding', label: 'Outstanding', icon: Layers, requiredPermission: 'outstanding:view', group: 'accounts' },
+  { id: 'accounting', label: 'Accounting', icon: BookOpen, requiredPermission: 'accounts:view', group: 'accounts' },
+  { id: 'tax', label: 'Tax Management', icon: Percent, requiredPermission: 'reports:view', group: 'accounts' },
+
+  { id: 'inventory', label: 'Inventory', icon: Boxes, requiredPermission: 'inventory:view', group: 'operations' },
+  { id: 'production', label: 'Production', icon: Factory, requiredPermission: 'production:view', group: 'operations' },
+  { id: 'vehicles', label: 'Dispatch', icon: Truck, requiredPermission: 'vehicles:view', group: 'operations' },
+
+  { id: 'reports', label: 'Reports', icon: BarChart3, requiredPermission: 'reports:view', group: 'management' },
+  { id: 'masters', label: 'Masters', icon: Database, requiredPermission: 'masters:view', group: 'management' },
+  { id: 'admin', label: 'Settings', icon: Settings, requiredPermission: 'admin:view', group: 'management' }
 ];
 
-const GROUP_LABELS: Record<NavItem['group'], string> = {
-  overview: 'Overview',
-  operations: 'Operations & Plant',
-  finance: 'Accounts & Masters',
-  system: 'System'
+const GROUP_LABELS: Partial<Record<NavItem['group'], string>> = {
+  accounts: 'ACCOUNTS',
+  operations: 'OPERATIONS',
+  management: 'MANAGEMENT'
 };
 
 export interface SidebarProps {
@@ -56,18 +62,16 @@ export interface SidebarProps {
   onLogout: () => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
+  attentionCount?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   onSelectTab,
   user,
-  onLogout,
   isCollapsed,
   onToggleCollapse
 }) => {
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-
   const visibleItems = NAV_ITEMS.filter((item) => {
     if (!item.requiredPermission || !user) return true;
     if (user.roles?.includes(RoleName.SUPER_ADMIN) || user.permissions?.includes('*')) {
@@ -76,143 +80,99 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return user.permissions?.includes(item.requiredPermission) ?? false;
   });
 
-  const toggleGroup = (group: string) => {
-    setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
-  };
+  const groups: NavItem['group'][] = ['overview', 'accounts', 'operations', 'management'];
 
-  const groups: NavItem['group'][] = ['overview', 'operations', 'finance', 'system'];
+  const isNavItemActive = (itemId: string): boolean => {
+    if (activeTab === itemId) return true;
+    if (itemId === 'accounts' && (activeTab === 'accounts:receipt' || activeTab === 'accounts:payment')) {
+      return true;
+    }
+    if (itemId === 'outstanding' && activeTab === 'attention') {
+      return true;
+    }
+    return false;
+  };
 
   return (
     <aside
       data-brand-asset={quarryCrusherSidebarAsset}
       className={`${
-        isCollapsed ? 'w-16' : 'w-[232px]'
-      } relative h-full bg-white text-erp-text flex flex-col shrink-0 select-none border-r border-erp-border transition-all duration-200 z-20`}
+        isCollapsed ? 'w-16' : 'w-[228px]'
+      } relative h-full bg-white text-[#101828] flex flex-col shrink-0 select-none border-r border-[#DDE3E8] transition-all duration-200 z-20`}
     >
-      {/* Top Brand Header */}
-      <div className="h-14 px-3.5 border-b border-erp-border flex items-center justify-between bg-white shrink-0">
+      {/* Top JS Brand Header */}
+      <div className="h-[60px] px-4 border-b border-[#DDE3E8] flex items-center justify-between bg-white shrink-0">
         <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="w-8 h-8 rounded-lg bg-[#EAF3FF] border border-[#1765BD]/20 shrink-0 flex items-center justify-center">
-            <Pickaxe className="w-4 h-4 text-[#1765BD] stroke-[2.2]" />
-          </div>
+          <AppLogo size={30} />
           {!isCollapsed && (
-            <div className="truncate">
-              <h1 className="font-bold text-[14px] tracking-tight text-erp-text leading-tight">
-                QuarryBooks
-              </h1>
-              <p className="text-[10px] text-erp-muted font-semibold uppercase tracking-wider">
-                Official ERP • App A
-              </p>
-            </div>
+            <span className="font-display font-bold text-[21px] tracking-tight text-[#101828] truncate">
+              QuarryBooks
+            </span>
           )}
         </div>
 
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="p-1 rounded-md text-erp-muted hover:text-erp-text hover:bg-erp-bg transition shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          className="p-1 rounded-md text-[#667085] hover:text-[#101828] hover:bg-[#F5F7F8] transition shrink-0 focus:outline-none"
           title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </button>
       </div>
 
       {/* Scrollable Navigation Groups */}
-      <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-2.5 space-y-3">
-        {groups.map((groupKey, gIdx) => {
+      <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-3 space-y-4">
+        {groups.map((groupKey) => {
           const groupItems = visibleItems.filter((item) => item.group === groupKey);
           if (groupItems.length === 0) return null;
-          const isGroupCollapsed = !!collapsedGroups[groupKey];
+          const groupLabel = GROUP_LABELS[groupKey];
 
           return (
             <div
               key={groupKey}
-              className={gIdx > 0 ? 'pt-2.5 border-t border-erp-border' : ''}
+              className={groupKey === 'management' ? 'pt-3 border-t border-[#E5E7EB]' : ''}
             >
-              {!isCollapsed && groupKey !== 'overview' && (
-                <button
-                  type="button"
-                  onClick={() => toggleGroup(groupKey)}
-                  className="w-full px-2.5 pb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-erp-muted hover:text-erp-secondary transition"
-                >
-                  <span>{GROUP_LABELS[groupKey]}</span>
-                  <ChevronDown
-                    className={`w-3 h-3 transition-transform ${
-                      isGroupCollapsed ? '-rotate-90' : ''
-                    }`}
-                  />
-                </button>
-              )}
-
-              {(!isGroupCollapsed || isCollapsed) && (
-                <div className="space-y-0.5">
-                  {groupItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onSelectTab(item.id)}
-                        title={isCollapsed ? item.label : undefined}
-                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition ${
-                          isActive
-                            ? 'bg-[#EAF3FF] text-[#1765BD] font-semibold'
-                            : 'text-erp-secondary hover:bg-[#F5F6F8] hover:text-erp-text font-medium'
-                        } ${isCollapsed ? 'justify-center px-0' : ''}`}
-                      >
-                        <Icon
-                          className={`w-4 h-4 shrink-0 ${
-                            isActive ? 'text-[#1765BD]' : 'text-erp-muted'
-                          }`}
-                        />
-                        {!isCollapsed && <span className="truncate flex-1 text-left">{item.label}</span>}
-                        {!isCollapsed && isActive && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#1765BD] shrink-0" />
-                        )}
-                      </button>
-                    );
-                  })}
+              {!isCollapsed && groupLabel && (
+                <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
+                  {groupLabel}
                 </div>
               )}
+
+              <div className="space-y-0.5">
+                {groupItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = isNavItemActive(item.id);
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectTab(item.id)}
+                      title={isCollapsed ? item.label : undefined}
+                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-[8px] text-[15.5px] leading-snug transition ${
+                        isActive
+                          ? 'bg-[#DCF5E5] text-[#064E2B] font-semibold'
+                          : 'text-[#526071] hover:bg-[#F5F7F8] hover:text-[#101828] font-medium'
+                      } ${isCollapsed ? 'justify-center px-0' : ''}`}
+                    >
+                      <Icon
+                        className={`w-[19px] h-[19px] shrink-0 ${
+                          isActive ? 'text-[#087A40]' : 'text-[#667085]'
+                        }`}
+                      />
+                      {!isCollapsed && (
+                        <span className="truncate flex-1 text-left">{item.label}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           );
         })}
       </nav>
-
-      {/* Bottom User & Logout Footer */}
-      <div className="p-3 border-t border-erp-border bg-white flex items-center justify-between shrink-0">
-        {!isCollapsed ? (
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-[#EAF3FF] border border-[#1765BD]/20 text-[#1765BD] flex items-center justify-center text-xs font-bold shrink-0">
-              {user?.fullName?.charAt(0) || 'U'}
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-erp-text truncate leading-tight">
-                {user?.fullName || 'Operator'}
-              </p>
-              <p className="text-[11px] text-erp-secondary truncate">
-                {user?.roles[0] || 'User'}
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="w-8 h-8 mx-auto rounded-full bg-[#EAF3FF] text-[#1765BD] flex items-center justify-center text-xs font-bold">
-            {user?.fullName?.charAt(0) || 'U'}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={onLogout}
-          title="Sign Out"
-          className={`p-1.5 hover:bg-red-50 text-erp-muted hover:text-[#DC2626] rounded-md transition shrink-0 ${
-            isCollapsed ? 'hidden' : ''
-          }`}
-        >
-          <LogOut className="w-4 h-4" />
-        </button>
-      </div>
     </aside>
   );
 };

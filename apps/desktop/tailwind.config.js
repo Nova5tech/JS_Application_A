@@ -7,44 +7,47 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Primary Enterprise Blue Design System (Manager-Approved Reference)
+        // QuarryBooks Approved Brand Palette
         primary: {
-          DEFAULT: '#1765BD',
-          hover: '#1455A0',
-          light: '#EAF3FF',
-          muted: '#DBEAFE'
+          DEFAULT: '#087A40',
+          hover: '#066536',
+          dark: '#064E2B',
+          active: '#DCF5E5',
+          light: '#E8F7EE',
+          muted: '#DCF5E5'
         },
         erp: {
-          bg: '#F5F6F8',
+          bg: '#F5F7F8',
           surface: '#FFFFFF',
-          header: '#F8FAFC',
-          border: '#E2E6EB',
-          text: '#161E2D',
-          secondary: '#687385',
-          muted: '#8A94A4'
+          header: '#FFFFFF',
+          border: '#DDE3E8',
+          divider: '#E5E7EB',
+          text: '#101828',
+          secondary: '#526071',
+          muted: '#667085'
         },
         sidebar: {
           DEFAULT: '#FFFFFF',
-          hover: '#F5F6F8',
-          active: '#EAF3FF',
-          border: '#E2E6EB'
+          hover: '#F5F7F8',
+          active: '#DCF5E5',
+          border: '#DDE3E8'
         },
-        // Preserved compatibility tokens for incremental module migration
+        // Compatibility tokens mapped to QuarryBooks palette
         charcoal: {
-          950: '#0F0F0F',
-          900: '#161E2D',
-          850: '#1A1A1A',
-          800: '#222222',
-          700: '#303030',
-          600: '#404040',
-          500: '#525252'
+          950: '#0F172A',
+          900: '#101828',
+          850: '#1E293B',
+          800: '#1F2937',
+          700: '#334155',
+          600: '#526071',
+          500: '#667085'
         },
         gold: {
-          DEFAULT: '#F5B400',
-          hover: '#D99E00',
-          light: '#FFFBEB',
+          DEFAULT: '#D9A62E',
+          hover: '#B7791F',
+          light: '#FEF9E7',
           muted: '#FEF3C7',
-          dark: '#B45309'
+          dark: '#975A16'
         },
         earth: {
           brown: '#8D6E63',
@@ -52,31 +55,32 @@ module.exports = {
           light: '#D7CCC8'
         },
         navy: {
-          900: '#161E2D',
+          900: '#101828',
           800: '#1E293B',
           700: '#334155',
-          600: '#475569'
+          600: '#526071'
         },
         qbblue: {
-          DEFAULT: '#1765BD',
-          hover: '#1455A0',
-          light: '#EAF3FF',
-          dark: '#1455A0'
+          DEFAULT: '#087A40',
+          hover: '#066536',
+          light: '#E8F7EE',
+          dark: '#064E2B'
         },
         qbgray: {
-          bg: '#F5F6F8',
-          border: '#E2E6EB',
+          bg: '#F5F7F8',
+          border: '#DDE3E8',
           surface: '#FFFFFF',
-          text: '#161E2D',
-          muted: '#687385'
+          text: '#101828',
+          muted: '#667085'
         },
-        qbsuccess: '#16B981',
-        qbwarning: '#F59E0B',
+        qbsuccess: '#16A34A',
+        qbwarning: '#D97706',
         qbdanger: '#DC2626',
-        qbinfo: '#3B82F6'
+        qbinfo: '#2563EB'
       },
       fontFamily: {
-        sans: ['Inter', 'Segoe UI', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ["'DM Sans Variable'", "'DM Sans'", 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ["'Source Sans 3 Variable'", "'Source Sans 3'", 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['JetBrains Mono', 'Consolas', 'monospace']
       }
     }

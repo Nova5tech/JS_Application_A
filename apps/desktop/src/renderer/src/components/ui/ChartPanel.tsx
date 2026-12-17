@@ -281,7 +281,7 @@ export const ProductionTargetBarChart: React.FC<{
                 width={barWidth}
                 height={barH}
                 rx="3"
-                fill={meetsTarget ? '#1765BD' : '#CBD5E1'}
+                fill={meetsTarget ? '#0B8043' : '#CBD5E1'}
                 className="transition-opacity duration-150 group-hover:opacity-85"
               />
               <text

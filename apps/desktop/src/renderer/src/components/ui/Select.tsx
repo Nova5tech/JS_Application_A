@@ -29,22 +29,22 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(({
   return (
     <div className="w-full space-y-1">
       {label && (
-        <label htmlFor={selectId} className="block text-xs font-semibold text-qbgray-text">
+        <label htmlFor={selectId} className="block text-[14.5px] font-semibold text-[#101828]">
           {label} {required && <span className="text-qbdanger">*</span>}
         </label>
       )}
 
       <div
-        className={`relative rounded border bg-white shadow-sm ${
+        className={`relative rounded-[8px] border bg-white shadow-sm ${
           error
-            ? 'border-red-500 focus-within:border-red-500 focus-within:ring-1 focus-within:ring-red-500'
-            : 'border-qbgray-border focus-within:border-qbblue focus-within:ring-1 focus-within:ring-qbblue'
+            ? 'border-red-500 focus-within:border-red-500 focus-within:ring-2 focus-within:ring-red-500/20'
+            : 'border-erp-border focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20'
         }`}
       >
         <select
           id={selectId}
           ref={ref}
-          className={`w-full px-2.5 py-1.5 text-xs text-qbgray-text bg-transparent focus:outline-none disabled:bg-gray-50 disabled:text-gray-400 cursor-pointer ${className}`}
+          className={`w-full h-[42px] px-3 py-2 text-[15px] text-[#101828] bg-transparent focus:outline-none disabled:bg-gray-50 disabled:text-gray-400 cursor-pointer ${className}`}
           required={required}
           {...props}
         >

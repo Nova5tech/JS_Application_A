@@ -1,0 +1,146 @@
+.qb-login-page {
+  font-family: var(--qb-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+@keyframes qbLoginFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.qb-login-card {
+  width: 100%;
+  max-width: 456px;
+  background: #ffffff;
+  border-radius: 22px;
+  border: 2px solid #128447;
+  box-shadow:
+    0 8px 28px rgba(11, 128, 67, 0.12),
+    0 20px 50px rgba(15, 23, 42, 0.10);
+  animation: qbLoginFadeIn 220ms ease-out both;
+}
+
+.qb-login-brand-title {
+  font-family: var(--qb-font-display);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.75px;
+  line-height: 1.15;
+  color: #101828;
+}
+
+.qb-login-company {
+  font-family: var(--qb-font-sans);
+  font-size: 16px;
+  font-weight: 500;
+  color: #526071;
+}
+
+.qb-login-heading {
+  font-family: var(--qb-font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  color: #101828;
+}
+
+.qb-login-label {
+  font-family: var(--qb-font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  color: #101828;
+}
+
+.qb-login-field {
+  height: 46px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-family: var(--qb-font-sans);
+  font-size: 16px;
+  font-weight: 400;
+  color: #101828;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.qb-login-field::placeholder {
+  font-family: var(--qb-font-sans);
+  font-size: 15px;
+  font-weight: 400;
+  color: #667085;
+}
+
+.qb-login-field:focus,
+.qb-login-field[data-open='true'] {
+  outline: none;
+  border-color: #087a40;
+  box-shadow: 0 0 0 3px rgba(8, 122, 64, 0.12);
+}
+
+.qb-login-btn {
+  height: 48px;
+  border-radius: 10px;
+  background: #087a40;
+  color: #ffffff;
+  font-family: var(--qb-font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  box-shadow: 0 4px 12px rgba(8, 122, 64, 0.18);
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.qb-login-btn:hover:not(:disabled) {
+  background: #066536;
+}
+
+.qb-login-btn:active:not(:disabled) {
+  background: #064e2b;
+}
+
+.qb-login-dropdown {
+  animation: qbLoginFadeIn 140ms ease-out both;
+}
+
+.qb-login-powered {
+  font-family: var(--qb-font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  color: #526071;
+}
+
+/* Compact adjustments for 1366x768 & smaller laptop screens */
+@media (max-height: 780px), (max-width: 640px) {
+  .qb-login-card {
+    max-width: min(440px, calc(100% - 32px));
+  }
+  .qb-login-brand-title {
+    font-size: 30px;
+  }
+  .qb-login-company {
+    font-size: 15px;
+  }
+  .qb-login-heading {
+    font-size: 21px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qb-login-card,
+  .qb-login-dropdown,
+  .qb-login-field,
+  .qb-login-btn {
+    animation: none !important;
+    transition: none !important;
+  }
+}

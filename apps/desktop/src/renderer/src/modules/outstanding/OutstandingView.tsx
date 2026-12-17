@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   AlertCircle,
   TrendingDown,
@@ -6,404 +6,478 @@ import {
   Building2,
   RefreshCw,
   Search,
-  Phone,
-  ArrowUpRight,
-  ShieldAlert,
-  Calendar
+  Calendar,
+  FileText,
+  Download,
+  Printer,
+  ShieldAlert
 } from 'lucide-react';
-import { Card, Button, Badge, DataTable, Tabs, Input, KpiCard } from '../../components/ui';
+import {
+  Card,
+  Button,
+  Badge,
+  DataTable,
+  Tabs,
+  KpiCard,
+  Modal,
+  PageHeader,
+  Column
+} from '../../components/ui';
 import { apiClient } from '../../services/api/client';
+import { useCompany } from '../../context/CompanyContext';
+import {
+  DebtorAgeingItemDto,
+  CreditorAgeingItemDto,
+  DueThisWeekItemDto,
+  SalesInvoiceDto,
+  PurchaseBillDto
+} from '@quarrybooks/shared';
 
-interface DebtorAgeingItem {
-  customerId: string;
-  customerName: string;
-  phone?: string;
-  creditLimit: number;
-  creditDays: number;
-  totalOutstanding: number;
-  bucket0to30: number;
-  bucket31to60: number;
-  bucket61to90: number;
-  bucket90Plus: number;
-}
-
-interface CreditorAgeingItem {
-  supplierId: string;
-  supplierName: string;
-  phone?: string;
-  totalPayable: number;
-  bucket0to30: number;
-  bucket31to60: number;
-  bucket61to90: number;
-  bucket90Plus: number;
-}
+const formatINR = (val: number | string): string => {
+  const num = typeof val === 'string' ? parseFloat(val) : val;
+  if (isNaN(num)) return '₹0.00';
+  return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
 
 export const OutstandingView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'debtors' | 'creditors'>('debtors');
+  const { company } = useCompany();
+  const companyId = company?.id || '50000000-0000-0000-0000-000000000001';
 
-  const [debtors, setDebtors] = useState<DebtorAgeingItem[]>([]);
-  const [creditors, setCreditors] = useState<CreditorAgeingItem[]>([]);
-  const [loadingDebtors, setLoadingDebtors] = useState(false);
-  const [loadingCreditors, setLoadingCreditors] = useState(false);
+  const [activeTab, setActiveTab] = useState<'debtors' | 'creditors' | 'planner'>('debtors');
+  const [debtors, setDebtors] = useState<DebtorAgeingItemDto[]>([]);
+  const [creditors, setCreditors] = useState<CreditorAgeingItemDto[]>([]);
+  const [plannerItems, setPlannerItems] = useState<DueThisWeekItemDto[]>([]);
+  const [plannerFilter, setPlannerFilter] = useState<'ALL' | 'OVERDUE' | 'DUE_TODAY' | 'THIS_WEEK'>('ALL');
+  const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
 
-  const fetchDebtors = useCallback(async () => {
-    setLoadingDebtors(true);
-    try {
-      const data = await apiClient.get<{ items: DebtorAgeingItem[] } | DebtorAgeingItem[]>('sales/ageing');
-      if (Array.isArray(data)) {
-        setDebtors(data);
-      } else if (data?.items && Array.isArray(data.items)) {
-        setDebtors(data.items);
-      }
-    } catch {
-      // Robust fallback seed
-      setDebtors([
-        {
-          customerId: 'c-1',
-          customerName: 'Sri Venkateswara Constructions',
-          phone: '+91 98480 11223',
-          creditLimit: 1000000,
-          creditDays: 30,
-          totalOutstanding: 745000,
-          bucket0to30: 280000,
-          bucket31to60: 245000,
-          bucket61to90: 120000,
-          bucket90Plus: 100000
-        },
-        {
-          customerId: 'c-2',
-          customerName: 'Navayuga Infra Projects Ltd',
-          phone: '+91 94400 55667',
-          creditLimit: 2500000,
-          creditDays: 45,
-          totalOutstanding: 1100000,
-          bucket0to30: 560000,
-          bucket31to60: 340000,
-          bucket61to90: 200000,
-          bucket90Plus: 0
-        }
-      ]);
-    } finally {
-      setLoadingDebtors(false);
-    }
-  }, []);
+  // Drill-down Modal
+  const [selectedParty, setSelectedParty] = useState<{
+    type: 'CUSTOMER' | 'SUPPLIER';
+    id: string;
+    name: string;
+  } | null>(null);
+  const [partyInvoices, setPartyInvoices] = useState<SalesInvoiceDto[]>([]);
+  const [partyBills, setPartyBills] = useState<PurchaseBillDto[]>([]);
+  const [loadingPartyDocs, setLoadingPartyDocs] = useState(false);
 
-  const fetchCreditors = useCallback(async () => {
-    setLoadingCreditors(true);
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
     try {
-      const data = await apiClient.get<CreditorAgeingItem[]>('purchases/ageing');
-      setCreditors(data || []);
-    } catch {
-      setCreditors([
-        {
-          supplierId: 's-1',
-          supplierName: 'Sri Balaji Explosives & Detonators',
-          phone: '+91 98850 77889',
-          totalPayable: 283200,
-          bucket0to30: 141600,
-          bucket31to60: 141600,
-          bucket61to90: 0,
-          bucket90Plus: 0
-        },
-        {
-          supplierId: 's-2',
-          supplierName: 'Indian Oil Corporation (Kakinada Depot)',
-          phone: '+91 884 2345678',
-          totalPayable: 450000,
-          bucket0to30: 450000,
-          bucket31to60: 0,
-          bucket61to90: 0,
-          bucket90Plus: 0
-        }
+      const [debRes, credRes, planRes] = await Promise.allSettled([
+        apiClient.get<DebtorAgeingItemDto[]>('sales/ageing', { companyId }),
+        apiClient.get<CreditorAgeingItemDto[]>('purchases/ageing', { companyId }),
+        apiClient.get<DueThisWeekItemDto[]>('purchases/due-this-week', { companyId })
       ]);
+
+      if (debRes.status === 'fulfilled' && Array.isArray(debRes.value)) {
+        setDebtors(debRes.value);
+      }
+      if (credRes.status === 'fulfilled' && Array.isArray(credRes.value)) {
+        setCreditors(credRes.value);
+      }
+      if (planRes.status === 'fulfilled' && Array.isArray(planRes.value)) {
+        setPlannerItems(planRes.value);
+      }
     } finally {
-      setLoadingCreditors(false);
+      setLoading(false);
     }
-  }, []);
+  }, [companyId]);
 
   useEffect(() => {
-    if (activeTab === 'debtors') fetchDebtors();
-    if (activeTab === 'creditors') fetchCreditors();
-  }, [activeTab, fetchDebtors, fetchCreditors]);
+    fetchAll();
+  }, [fetchAll]);
 
-  // Aggregate stats
-  const totalDebtorAmt = debtors.reduce((sum, d) => sum + (Number(d.totalOutstanding) || 0), 0);
-  const overdueDebtorAmt = debtors.reduce(
-    (sum, d) => sum + (Number(d.bucket61to90) || 0) + (Number(d.bucket90Plus) || 0),
-    0
+  const openPartyBills = async (type: 'CUSTOMER' | 'SUPPLIER', id: string, name: string) => {
+    setSelectedParty({ type, id, name });
+    setLoadingPartyDocs(true);
+    try {
+      if (type === 'CUSTOMER') {
+        const list = await apiClient.get<SalesInvoiceDto[]>('sales/invoices', { companyId });
+        setPartyInvoices((list || []).filter((inv) => inv.customerPartyId === id));
+      } else {
+        const list = await apiClient.get<PurchaseBillDto[]>('purchases/bills', { companyId });
+        setPartyBills((list || []).filter((b) => b.supplierPartyId === id));
+      }
+    } catch {
+      setPartyInvoices([]);
+      setPartyBills([]);
+    } finally {
+      setLoadingPartyDocs(false);
+    }
+  };
+
+  const exportPartyStatementCsv = () => {
+    if (!selectedParty) return;
+    const rows: string[] = [
+      `QUARRYBOOKS — ${selectedParty.type} STATEMENT`,
+      `Party: ${selectedParty.name}`,
+      ''
+    ];
+    if (selectedParty.type === 'CUSTOMER') {
+      rows.push('Invoice No,Date,Due Date,Grand Total,Paid,Balance,Status');
+      partyInvoices.forEach((inv) => {
+        rows.push(
+          `${inv.invoiceNumber},${inv.invoiceDate},${inv.dueDate},${inv.grandTotal},${inv.paidAmount},${inv.balanceAmount},${inv.paymentStatus}`
+        );
+      });
+    } else {
+      rows.push('Bill No,Supplier Inv No,Date,Due Date,Grand Total,Paid,Balance,Status');
+      partyBills.forEach((b) => {
+        rows.push(
+          `${b.billNumber},${b.supplierInvoiceNumber},${b.billDate},${b.dueDate},${b.grandTotal},${b.paidAmount},${b.balanceAmount},${b.paymentStatus}`
+        );
+      });
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${selectedParty.name.replace(/\s+/g, '_')}_Statement.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Summary Totals
+  const totalReceivable = useMemo(
+    () => debtors.reduce((s, d) => s + (d.totalOutstanding || 0), 0),
+    [debtors]
+  );
+  const totalDebtorOverdue = useMemo(
+    () => debtors.reduce((s, d) => s + (d.bucket31To60 + d.bucket61To90 + d.bucket90Plus), 0),
+    [debtors]
+  );
+  const totalPayable = useMemo(
+    () => creditors.reduce((s, c) => s + (c.totalOutstanding || 0), 0),
+    [creditors]
+  );
+  const overdueBillsDueCount = useMemo(
+    () => plannerItems.filter((p) => p.daysRemaining < 0).length,
+    [plannerItems]
   );
 
-  const totalCreditorAmt = creditors.reduce((sum, c) => sum + (Number(c.totalPayable) || 0), 0);
-
-  const filteredDebtors = debtors.filter(
-    (d) =>
-      !search.trim() ||
-      d.customerName.toLowerCase().includes(search.toLowerCase()) ||
-      (d.phone && d.phone.includes(search))
+  const filteredDebtors = debtors.filter((d) =>
+    d.customerName.toLowerCase().includes(search.toLowerCase())
   );
-
-  const filteredCreditors = creditors.filter(
-    (c) =>
-      !search.trim() ||
-      c.supplierName.toLowerCase().includes(search.toLowerCase()) ||
-      (c.phone && c.phone.includes(search))
+  const filteredCreditors = creditors.filter((c) =>
+    c.supplierName.toLowerCase().includes(search.toLowerCase())
   );
+  const filteredPlanner = plannerItems.filter((p) => {
+    const matchesSearch =
+      !search ||
+      p.supplierName.toLowerCase().includes(search.toLowerCase()) ||
+      p.billNumber.toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch) return false;
+    if (plannerFilter === 'OVERDUE') return p.daysRemaining < 0;
+    if (plannerFilter === 'DUE_TODAY') return p.daysRemaining === 0;
+    if (plannerFilter === 'THIS_WEEK') return p.daysRemaining >= 0 && p.daysRemaining <= 7;
+    return true;
+  });
+
+  const debtorColumns: Column<DebtorAgeingItemDto>[] = [
+    {
+      header: 'Customer',
+      render: (r) => (
+        <div>
+          <div className="font-semibold text-charcoal-900 text-xs">{r.customerName}</div>
+          <div className="text-[11px] text-gray-500">
+            Limit: {formatINR(r.creditLimit)} • {r.creditDays} days
+            {r.isCreditLimitExceeded && (
+              <span className="ml-1.5 text-red-600 font-semibold">(Limit Exceeded)</span>
+            )}
+          </div>
+        </div>
+      )
+    },
+    {
+      header: 'Total Receivable',
+      align: 'right',
+      render: (r) => <span className="font-mono font-bold text-charcoal-900 text-xs">{formatINR(r.totalOutstanding)}</span>
+    },
+    {
+      header: 'Available Credit',
+      align: 'right',
+      render: (r) => {
+        const avail = Math.max(0, (r.creditLimit || 0) - r.totalOutstanding);
+        return <span className="font-mono text-xs text-gray-600">{formatINR(avail)}</span>;
+      }
+    },
+    { header: '0–30 Days', align: 'right', render: (r) => <span className="font-mono text-xs">{formatINR(r.bucket0To30)}</span> },
+    { header: '31–60 Days', align: 'right', render: (r) => <span className="font-mono text-xs text-amber-700">{formatINR(r.bucket31To60)}</span> },
+    { header: '61–90 Days', align: 'right', render: (r) => <span className="font-mono text-xs text-orange-700">{formatINR(r.bucket61To90)}</span> },
+    { header: '90+ Days', align: 'right', render: (r) => <span className="font-mono text-xs font-bold text-red-600">{formatINR(r.bucket90Plus)}</span> },
+    {
+      header: 'Actions',
+      align: 'right',
+      render: (r) => (
+        <Button
+          size="sm"
+          variant="outline"
+          icon={<FileText className="w-3.5 h-3.5" />}
+          onClick={() => openPartyBills('CUSTOMER', r.customerPartyId, r.customerName)}
+        >
+          View Bills
+        </Button>
+      )
+    }
+  ];
+
+  const creditorColumns: Column<CreditorAgeingItemDto>[] = [
+    {
+      header: 'Supplier',
+      render: (r) => (
+        <div>
+          <div className="font-semibold text-charcoal-900 text-xs">{r.supplierName}</div>
+          <div className="text-[11px] text-gray-500">
+            Credit Terms: {r.creditDays} days • Overdue Bills: {r.overdueBillsCount}
+          </div>
+        </div>
+      )
+    },
+    {
+      header: 'Total Payable',
+      align: 'right',
+      render: (r) => <span className="font-mono font-bold text-charcoal-900 text-xs">{formatINR(r.totalOutstanding)}</span>
+    },
+    { header: '0–30 Days', align: 'right', render: (r) => <span className="font-mono text-xs">{formatINR(r.bucket0To30)}</span> },
+    { header: '31–60 Days', align: 'right', render: (r) => <span className="font-mono text-xs text-amber-700">{formatINR(r.bucket31To60)}</span> },
+    { header: '61–90 Days', align: 'right', render: (r) => <span className="font-mono text-xs text-orange-700">{formatINR(r.bucket61To90)}</span> },
+    { header: '90+ Days', align: 'right', render: (r) => <span className="font-mono text-xs font-bold text-red-600">{formatINR(r.bucket90Plus)}</span> },
+    {
+      header: 'Actions',
+      align: 'right',
+      render: (r) => (
+        <Button
+          size="sm"
+          variant="outline"
+          icon={<FileText className="w-3.5 h-3.5" />}
+          onClick={() => openPartyBills('SUPPLIER', r.supplierPartyId, r.supplierName)}
+        >
+          View Bills
+        </Button>
+      )
+    }
+  ];
+
+  const plannerColumns: Column<DueThisWeekItemDto>[] = [
+    { header: 'Bill No', render: (r) => <span className="font-mono font-semibold text-xs text-navy-900">{r.billNumber}</span> },
+    { header: 'Supplier', render: (r) => <span className="text-xs font-medium">{r.supplierName}</span> },
+    { header: 'Due Date', render: (r) => <span className="font-mono text-xs">{r.dueDate}</span> },
+    { header: 'Balance Payable', align: 'right', render: (r) => <span className="font-mono font-bold text-xs">{formatINR(r.balanceAmount)}</span> },
+    {
+      header: 'Priority',
+      render: (r) => (
+        <Badge variant={r.daysRemaining < 0 ? 'danger' : r.daysRemaining === 0 ? 'warning' : 'info'}>
+          {r.status}
+        </Badge>
+      )
+    }
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Title Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-qbgray-border">
-        <div>
-          <h1 className="text-xl font-bold text-charcoal-900 flex items-center gap-2">
-            <AlertCircle className="w-5 h-5 text-gold-dark" />
-            Outstanding Receivables & Payables Ageing
-          </h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Bill-wise Ageing Buckets (0-30, 31-60, 61-90, 90+ Days) • Credit Risk Controls • Vendor Due Planner
-          </p>
-        </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          icon={<RefreshCw className="w-3.5 h-3.5" />}
-          onClick={activeTab === 'debtors' ? fetchDebtors : fetchCreditors}
-          loading={loadingDebtors || loadingCreditors}
-        >
-          Refresh Ageing
-        </Button>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard
-          label="Total Debtor Receivables"
-          value={`₹ ${totalDebtorAmt.toLocaleString('en-IN')}`}
-          subtext="Customer unpaid balances"
-          icon={<Users className="w-5 h-5 text-qbblue" />}
-          variant="blue"
-        />
-
-        <KpiCard
-          label="Overdue (60+ Days)"
-          value={`₹ ${overdueDebtorAmt.toLocaleString('en-IN')}`}
-          subtext="Immediate collection priority"
-          icon={<ShieldAlert className="w-5 h-5 text-red-600" />}
-          variant="amber"
-        />
-
-        <KpiCard
-          label="Total Vendor Payables"
-          value={`₹ ${totalCreditorAmt.toLocaleString('en-IN')}`}
-          subtext="Suppliers & consumables"
-          icon={<Building2 className="w-5 h-5 text-purple-600" />}
-          variant="default"
-        />
-
-        <KpiCard
-          label="Current Healthy (0-30d)"
-          value={`₹ ${(
-            debtors.reduce((sum, d) => sum + (Number(d.bucket0to30) || 0), 0)
-          ).toLocaleString('en-IN')}`}
-          subtext="Within normal credit terms"
-          icon={<TrendingDown className="w-5 h-5 text-green-600" />}
-          variant="green"
-        />
-      </div>
-
-      {/* Tabs */}
-      <Tabs
-        activeTab={activeTab}
-        onChange={(id) => setActiveTab(id as typeof activeTab)}
-        tabs={[
-          { id: 'debtors', label: 'Customer Receivables Ageing (Debtors)' },
-          { id: 'creditors', label: 'Vendor Payables Ageing (Creditors)' }
-        ]}
+    <div className="space-y-5 max-w-7xl mx-auto">
+      <PageHeader
+        breadcrumbs={[{ label: 'QuarryBooks' }, { label: 'Debtors & Creditors' }]}
+        title="Money to Receive & Money to Pay"
+        subtitle="Track overdue customer receivables, supplier payables, ageing buckets (0–30, 31–60, 61–90, 90+ days), and weekly payment schedules."
+        actions={
+          <Button variant="outline" size="sm" icon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />} onClick={fetchAll}>
+            Refresh
+          </Button>
+        }
       />
 
-      {/* Search Bar */}
-      <div className="w-72">
-        <Input
-          placeholder="Filter by party name, phone..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          prefix={<Search className="w-3.5 h-3.5 text-gray-400" />}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Money to Receive — Debtors"
+          value={formatINR(totalReceivable)}
+          subtitle={`${debtors.length} customer(s) with open balance`}
+          icon={<Users className="w-5 h-5" />}
+          iconBg="bg-blue-50 text-blue-600"
+        />
+        <KpiCard
+          title="Overdue Customer Amount"
+          value={formatINR(totalDebtorOverdue)}
+          subtitle="Past 30+ days ageing"
+          icon={<ShieldAlert className="w-5 h-5" />}
+          iconBg="bg-red-50 text-red-600"
+        />
+        <KpiCard
+          title="Money to Pay — Creditors"
+          value={formatINR(totalPayable)}
+          subtitle={`${creditors.length} supplier(s) with open balance`}
+          icon={<Building2 className="w-5 h-5" />}
+          iconBg="bg-amber-50 text-amber-600"
+        />
+        <KpiCard
+          title="Supplier Bills Overdue"
+          value={String(overdueBillsDueCount)}
+          subtitle="Needs immediate payment planning"
+          icon={<Calendar className="w-5 h-5" />}
+          iconBg="bg-purple-50 text-purple-600"
         />
       </div>
 
-      {/* TAB 1: DEBTOR AGEING */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <Tabs
+          tabs={[
+            { id: 'debtors', label: 'Money to Receive (Debtors)' },
+            { id: 'creditors', label: 'Money to Pay (Creditors)' },
+            { id: 'planner', label: 'Payment Planner' }
+          ]}
+          activeTab={activeTab}
+          onChange={(id) => setActiveTab(id as 'debtors' | 'creditors' | 'planner')}
+        />
+
+        <div className="relative w-full sm:w-64">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Filter by party or bill..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-gray-300 rounded-md"
+          />
+        </div>
+      </div>
+
       {activeTab === 'debtors' && (
-        <Card
-          title="Customer Bill-wise Ageing Schedule"
-          subtitle="Statutory risk classification: 0-30 days, 31-60 days, 61-90 days, 90+ days"
-        >
-          <DataTable
+        <Card className="p-0 overflow-hidden">
+          <DataTable<DebtorAgeingItemDto>
+            columns={debtorColumns}
             data={filteredDebtors}
-            keyExtractor={(d) => d.customerId}
-            columns={[
-              {
-                header: 'Customer / Debtor',
-                accessor: (d) => (
-                  <div>
-                    <span className="font-semibold text-xs text-navy-800">{d.customerName}</span>
-                    <p className="text-[10px] text-gray-500 flex items-center gap-1">
-                      <Phone className="w-3 h-3 text-gray-400" />
-                      {d.phone || 'No phone'} • Terms: {d.creditDays}d
-                    </p>
-                  </div>
-                )
-              },
-              {
-                header: 'Credit Limit',
-                align: 'right',
-                accessor: (d) => (
-                  <span className="font-mono text-xs text-gray-600 font-tabular">
-                    ₹ {Number(d.creditLimit).toLocaleString('en-IN')}
-                  </span>
-                )
-              },
-              {
-                header: 'Total Due',
-                align: 'right',
-                accessor: (d) => (
-                  <span className="font-mono text-xs font-bold text-navy-900 font-tabular">
-                    ₹ {Number(d.totalOutstanding).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              },
-              {
-                header: '0 - 30 Days',
-                align: 'right',
-                accessor: (d) => (
-                  <span className="font-mono text-xs text-green-700 font-tabular">
-                    ₹ {Number(d.bucket0to30).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              },
-              {
-                header: '31 - 60 Days',
-                align: 'right',
-                accessor: (d) => (
-                  <span className="font-mono text-xs text-blue-700 font-tabular">
-                    ₹ {Number(d.bucket31to60).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              },
-              {
-                header: '61 - 90 Days',
-                align: 'right',
-                accessor: (d) => (
-                  <span className="font-mono text-xs text-amber-700 font-semibold font-tabular">
-                    ₹ {Number(d.bucket61to90).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              },
-              {
-                header: '90+ Days (Critical)',
-                align: 'right',
-                accessor: (d) => {
-                  const val = Number(d.bucket90Plus);
-                  return (
-                    <span
-                      className={`font-mono text-xs font-bold font-tabular ${
-                        val > 0 ? 'text-red-600' : 'text-gray-400'
-                      }`}
-                    >
-                      ₹ {val.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </span>
-                  );
-                }
-              },
-              {
-                header: 'Risk Level',
-                align: 'center',
-                accessor: (d) => {
-                  const hasOverdue = Number(d.bucket90Plus) > 0;
-                  const hasWarning = Number(d.bucket61to90) > 0;
-                  return (
-                    <Badge variant={hasOverdue ? 'danger' : hasWarning ? 'warning' : 'success'}>
-                      {hasOverdue ? 'Critical' : hasWarning ? 'Overdue' : 'Healthy'}
-                    </Badge>
-                  );
-                }
-              }
-            ]}
+            keyExtractor={(r) => r.customerPartyId}
+            isLoading={loading}
+            emptyMessage="No unpaid customer invoices found."
           />
         </Card>
       )}
 
-      {/* TAB 2: CREDITOR AGEING */}
       {activeTab === 'creditors' && (
-        <Card
-          title="Vendor Payables Ageing Schedule"
-          subtitle="Supplier credit terms and cash outflow planning buckets"
-        >
-          <DataTable
+        <Card className="p-0 overflow-hidden">
+          <DataTable<CreditorAgeingItemDto>
+            columns={creditorColumns}
             data={filteredCreditors}
-            keyExtractor={(c) => c.supplierId}
-            columns={[
-              {
-                header: 'Vendor / Supplier',
-                accessor: (c) => (
-                  <div>
-                    <span className="font-semibold text-xs text-navy-800">{c.supplierName}</span>
-                    <p className="text-[10px] text-gray-500 flex items-center gap-1">
-                      <Phone className="w-3 h-3 text-gray-400" />
-                      {c.phone || 'No phone'}
-                    </p>
-                  </div>
-                )
-              },
-              {
-                header: 'Total Payable',
-                align: 'right',
-                accessor: (c) => (
-                  <span className="font-mono text-xs font-bold text-navy-900 font-tabular">
-                    ₹ {Number(c.totalPayable).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              },
-              {
-                header: '0 - 30 Days',
-                align: 'right',
-                accessor: (c) => (
-                  <span className="font-mono text-xs text-gray-700 font-tabular">
-                    ₹ {Number(c.bucket0to30).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              },
-              {
-                header: '31 - 60 Days',
-                align: 'right',
-                accessor: (c) => (
-                  <span className="font-mono text-xs text-blue-700 font-tabular">
-                    ₹ {Number(c.bucket31to60).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              },
-              {
-                header: '61 - 90 Days',
-                align: 'right',
-                accessor: (c) => (
-                  <span className="font-mono text-xs text-amber-700 font-tabular">
-                    ₹ {Number(c.bucket61to90).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              },
-              {
-                header: '90+ Days',
-                align: 'right',
-                accessor: (c) => (
-                  <span className="font-mono text-xs text-red-600 font-semibold font-tabular">
-                    ₹ {Number(c.bucket90Plus).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                )
-              }
-            ]}
+            keyExtractor={(r) => r.supplierPartyId}
+            isLoading={loading}
+            emptyMessage="No unpaid supplier bills found."
           />
         </Card>
       )}
+
+      {activeTab === 'planner' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {(['ALL', 'OVERDUE', 'DUE_TODAY', 'THIS_WEEK'] as const).map((f) => (
+              <Button
+                key={f}
+                size="sm"
+                variant={plannerFilter === f ? 'primary' : 'outline'}
+                onClick={() => setPlannerFilter(f)}
+              >
+                {f === 'ALL'
+                  ? 'All Upcoming & Overdue'
+                  : f === 'OVERDUE'
+                  ? 'Overdue'
+                  : f === 'DUE_TODAY'
+                  ? 'Due Today'
+                  : 'Due This Week'}
+              </Button>
+            ))}
+          </div>
+          <Card className="p-0 overflow-hidden">
+            <DataTable<DueThisWeekItemDto>
+              columns={plannerColumns}
+              data={filteredPlanner}
+              keyExtractor={(r) => r.purchaseBillId}
+              isLoading={loading}
+              emptyMessage="No supplier bills due in this period."
+            />
+          </Card>
+        </div>
+      )}
+
+      {/* Party Bills & Statement Drill-down Modal */}
+      <Modal
+        isOpen={Boolean(selectedParty)}
+        onClose={() => setSelectedParty(null)}
+        title={selectedParty ? `${selectedParty.name} — Bill-by-Bill Statement` : 'Statement'}
+        maxWidth="2xl"
+      >
+        {selectedParty && (
+          <div className="space-y-4">
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" icon={<Download className="w-3.5 h-3.5" />} onClick={exportPartyStatementCsv}>
+                Export CSV
+              </Button>
+              <Button size="sm" variant="outline" icon={<Printer className="w-3.5 h-3.5" />} onClick={() => window.print()}>
+                Print Statement
+              </Button>
+            </div>
+            {loadingPartyDocs ? (
+              <div className="py-8 text-center text-xs text-gray-500">Loading statement...</div>
+            ) : selectedParty.type === 'CUSTOMER' ? (
+              <table className="w-full text-xs border border-qbgray-border rounded">
+                <thead className="bg-gray-50 border-b border-qbgray-border text-gray-600">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Invoice No</th>
+                    <th className="px-3 py-2 text-left">Date</th>
+                    <th className="px-3 py-2 text-left">Due Date</th>
+                    <th className="px-3 py-2 text-right">Total</th>
+                    <th className="px-3 py-2 text-right">Paid</th>
+                    <th className="px-3 py-2 text-right">Balance</th>
+                    <th className="px-3 py-2 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-qbgray-border">
+                  {partyInvoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td className="px-3 py-2 font-mono font-semibold">{inv.invoiceNumber}</td>
+                      <td className="px-3 py-2 font-mono">{inv.invoiceDate}</td>
+                      <td className="px-3 py-2 font-mono">{inv.dueDate}</td>
+                      <td className="px-3 py-2 text-right font-mono">{formatINR(inv.grandTotal)}</td>
+                      <td className="px-3 py-2 text-right font-mono">{formatINR(inv.paidAmount)}</td>
+                      <td className="px-3 py-2 text-right font-mono font-bold text-red-600">{formatINR(inv.balanceAmount)}</td>
+                      <td className="px-3 py-2 text-center">
+                        <Badge variant={inv.paymentStatus === 'PAID' ? 'success' : 'warning'}>{inv.paymentStatus}</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <table className="w-full text-xs border border-qbgray-border rounded">
+                <thead className="bg-gray-50 border-b border-qbgray-border text-gray-600">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Bill No</th>
+                    <th className="px-3 py-2 text-left">Supplier Inv</th>
+                    <th className="px-3 py-2 text-left">Due Date</th>
+                    <th className="px-3 py-2 text-right">Total</th>
+                    <th className="px-3 py-2 text-right">Paid</th>
+                    <th className="px-3 py-2 text-right">Balance</th>
+                    <th className="px-3 py-2 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-qbgray-border">
+                  {partyBills.map((b) => (
+                    <tr key={b.id}>
+                      <td className="px-3 py-2 font-mono font-semibold">{b.billNumber}</td>
+                      <td className="px-3 py-2 font-mono">{b.supplierInvoiceNumber}</td>
+                      <td className="px-3 py-2 font-mono">{b.dueDate}</td>
+                      <td className="px-3 py-2 text-right font-mono">{formatINR(b.grandTotal)}</td>
+                      <td className="px-3 py-2 text-right font-mono">{formatINR(b.paidAmount)}</td>
+                      <td className="px-3 py-2 text-right font-mono font-bold text-red-600">{formatINR(b.balanceAmount)}</td>
+                      <td className="px-3 py-2 text-center">
+                        <Badge variant={b.paymentStatus === 'PAID' ? 'success' : 'warning'}>{b.paymentStatus}</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

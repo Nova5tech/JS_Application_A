@@ -57,13 +57,13 @@ export const KpiCard: React.FC<KpiCardProps> = ({
   }
 
   const iconBgStyles: Record<string, string> = {
-    blue: 'bg-[#EAF3FF] text-[#1765BD]',
-    info: 'bg-[#EAF3FF] text-[#1765BD]',
-    purple: 'bg-[#F3EEFF] text-[#6D28D9]',
-    success: 'bg-[#ECFDF5] text-[#16B981]',
-    warning: 'bg-[#FEF3C7] text-[#D97706]',
-    gold: 'bg-[#FEF3C7] text-[#D97706]',
-    amber: 'bg-[#FEF3C7] text-[#D97706]',
+    blue: 'bg-[#EAF8EF] text-[#0B8043]',
+    info: 'bg-[#EFF6FF] text-[#2563EB]',
+    purple: 'bg-[#EAF8EF] text-[#0B8043]',
+    success: 'bg-[#EAF8EF] text-[#0B8043]',
+    warning: 'bg-[#FEF3C7] text-[#D69E2E]',
+    gold: 'bg-[#FEF3C7] text-[#D69E2E]',
+    amber: 'bg-[#FEF3C7] text-[#D69E2E]',
     danger: 'bg-[#FEE2E2] text-[#DC2626]',
     default: 'bg-[#F1F5F9] text-[#475569]'
   };

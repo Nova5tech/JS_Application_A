@@ -6,9 +6,10 @@ import { MastersModule } from '../masters/masters.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { AuditModule } from '../audit/audit.module';
 import { SalesModule } from '../sales/sales.module';
+import { AccountingModule } from '../accounting/accounting.module';
 
 @Module({
-  imports: [CompanyModule, MastersModule, InventoryModule, AuditModule, SalesModule],
+  imports: [CompanyModule, MastersModule, InventoryModule, AuditModule, SalesModule, AccountingModule],
   controllers: [PurchasesController],
   providers: [PurchasesService],
   exports: [PurchasesService]

@@ -75,4 +75,14 @@ export class PurchasesController {
   ) {
     return this.purchasesService.getHsnSummary(companyId, fromDate, toDate);
   }
+
+  @Get('reports/tds')
+  @RequirePermissions('view:reports')
+  getTdsRegister(
+    @Query('companyId') companyId: string,
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string
+  ) {
+    return this.purchasesService.getTdsRegister(companyId, fromDate, toDate);
+  }
 }

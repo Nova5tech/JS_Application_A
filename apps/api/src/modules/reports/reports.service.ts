@@ -1,11 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   ProfitAndLossStatementDto,
   BalanceSheetDto,
   StockValuationReportDto,
   StockValuationItemDto,
   MaterialDto,
-  AuditAction
+  AuditAction,
+  VoucherType,
+  ChequeStatus
 } from '@quarrybooks/shared';
 import { CompanyService } from '../company/company.service';
 import { InventoryService } from '../inventory/inventory.service';
@@ -13,6 +15,8 @@ import { SalesService } from '../sales/sales.service';
 import { PurchasesService } from '../purchases/purchases.service';
 import { MaterialService } from '../masters/material.service';
 import { AuditService } from '../audit/audit.service';
+import { AccountingService } from '../accounting/accounting.service';
+import { AccountsService } from '../masters/accounts.service';
 import Decimal from 'decimal.js';
 
 @Injectable()
@@ -23,7 +27,9 @@ export class FinancialReportsService {
     private readonly salesService: SalesService,
     private readonly purchasesService: PurchasesService,
     private readonly materialService: MaterialService,
-    private readonly auditService: AuditService
+    private readonly auditService: AuditService,
+    @Optional() private readonly accountingService?: AccountingService,
+    @Optional() private readonly accountsService?: AccountsService
   ) {}
 
   async getStockValuationReport(companyId: string, asOfDate?: string): Promise<StockValuationReportDto> {
@@ -238,7 +244,21 @@ export class FinancialReportsService {
     // Assets
     const fixedAssetsNet = new Decimal(4200000.0); // 3-stage crusher plant, tippers, loader net of depreciation
     const closingStock = new Decimal(stockValuation.totalInventoryValue);
-    const cashAndBank = new Decimal(845200.0); // SBI & HDFC Current Accounts + Petty cash
+
+    let cashAndBank = new Decimal(845200.0);
+    if (this.accountsService) {
+      const ledgers = await this.accountsService.getAllLedgers(companyId);
+      const cbTotal = ledgers
+        .filter(
+          (l) =>
+            l.groupId === '40000000-0000-0000-0000-000000000002' ||
+            l.groupId === '40000000-0000-0000-0000-000000000003'
+        )
+        .reduce((sum, l) => sum.plus(l.currentBalance || '0'), new Decimal(0));
+      if (cbTotal.greaterThan(0)) {
+        cashAndBank = cbTotal;
+      }
+    }
     const loansAdvancesAndItc = new Decimal(gstr3b.eligibleItcInwardSupplies.totalItc); // Accumulated GST ITC
     const totalAssets = fixedAssetsNet
       .plus(closingStock)
@@ -363,5 +383,269 @@ export class FinancialReportsService {
     }
 
     throw new NotFoundException(`Unknown report type: ${reportType}`);
+  }
+
+  async getDashboardSummary(companyId: string, dateStr?: string) {
+    const today = dateStr || new Date().toISOString().split('T')[0];
+
+    const invoices = this.salesService.getInvoices(companyId).filter((i) => i.status === 'POSTED');
+    const bills = this.purchasesService.getPurchaseBills(companyId).filter((b) => b.status === 'POSTED');
+    const debtorAgeing = this.salesService.getDebtorAgeing(companyId, today);
+    const creditorAgeing = this.purchasesService.getCreditorAgeing(companyId, today);
+    const dueThisWeek = this.purchasesService.getDueThisWeek(companyId, today);
+    const stocks = this.inventoryService.getStockBalances(companyId);
+    const prodRuns = this.inventoryService.getProductionRuns(companyId);
+
+    const todaySales = invoices
+      .filter((i) => i.invoiceDate === today)
+      .reduce((s, i) => s + i.grandTotal, 0);
+
+    let todayCollections = 0;
+    let todayPayments = 0;
+    let bouncedChequesCount = 0;
+    let upcomingPdcCount = 0;
+
+    if (this.accountingService) {
+      const vouchers = await this.accountingService.getVouchers({
+        companyId,
+        startDate: today,
+        endDate: today
+      });
+      todayCollections = vouchers
+        .filter((v) => v.voucherType === VoucherType.RECEIPT)
+        .reduce((s, v) => s + parseFloat(v.totalAmount), 0);
+      todayPayments = vouchers
+        .filter((v) => v.voucherType === VoucherType.PAYMENT)
+        .reduce((s, v) => s + parseFloat(v.totalAmount), 0);
+
+      const cheques = await this.accountingService.getCheques(companyId);
+      bouncedChequesCount = cheques.filter((c) => c.status === ChequeStatus.BOUNCED).length;
+      upcomingPdcCount = cheques.filter(
+        (c) => c.status === ChequeStatus.PENDING || c.status === ChequeStatus.DEPOSITED
+      ).length;
+    }
+
+    let cashInHand = 0;
+    let bankBalances: Array<{ ledgerId: string; bankName: string; accountName: string; balance: number }> = [];
+    if (this.accountsService) {
+      const ledgers = await this.accountsService.getAllLedgers(companyId);
+      cashInHand = ledgers
+        .filter((l) => l.groupId === '40000000-0000-0000-0000-000000000003')
+        .reduce((s, l) => s + parseFloat(l.currentBalance || '0'), 0);
+
+      const banks = await this.accountsService.getBankAccounts(companyId);
+      bankBalances = banks.map((b) => ({
+        ledgerId: b.ledgerId,
+        bankName: b.bankName,
+        accountName: b.accountName,
+        balance: parseFloat(b.currentBalance || '0')
+      }));
+    }
+
+    const totalBankBalance = bankBalances.reduce((s, b) => s + b.balance, 0);
+    const totalReceivables = debtorAgeing.reduce((s, d) => s + d.totalOutstanding, 0);
+    const overdueReceivables = debtorAgeing.reduce(
+      (s, d) => s + d.bucket31To60 + d.bucket61To90 + d.bucket90Plus,
+      0
+    );
+    const totalPayables = creditorAgeing.reduce((s, c) => s + c.totalOutstanding, 0);
+    const overduePayables = creditorAgeing.reduce(
+      (s, c) => s + c.bucket31To60 + c.bucket61To90 + c.bucket90Plus,
+      0
+    );
+
+    const todayProductionMt = prodRuns
+      .filter((r) => r.runDate === today)
+      .reduce((s, r) => s + (Number(r.totalFinishedGoodsMt) || 0), 0);
+
+    const finishedStockMt = stocks
+      .filter((s) => s.uom === 'Tonne' && !s.materialName.toLowerCase().includes('raw stone'))
+      .reduce((sum, s) => sum + (Number(s.currentStock) || 0), 0);
+
+    const dieselBalanceLitres =
+      stocks.find((s) => s.materialName.toLowerCase().includes('diesel'))?.currentStock || 0;
+
+    // Needs Attention items
+    const needsAttention: Array<{
+      id: string;
+      type: 'OVERDUE_CUSTOMER' | 'OVERDUE_SUPPLIER' | 'DUE_TODAY' | 'DUE_WEEK' | 'CREDIT_LIMIT' | 'PDC' | 'BOUNCED';
+      partyName: string;
+      amount: number;
+      dueDate?: string;
+      overdueDays: number;
+      message: string;
+      targetTab: string;
+    }> = [];
+
+    for (const d of debtorAgeing) {
+      if (d.isCreditLimitExceeded) {
+        needsAttention.push({
+          id: `cl-${d.customerPartyId}`,
+          type: 'CREDIT_LIMIT',
+          partyName: d.customerName,
+          amount: d.totalOutstanding,
+          overdueDays: 0,
+          message: `Exceeds credit limit of ₹${d.creditLimit.toLocaleString('en-IN')}`,
+          targetTab: 'outstanding'
+        });
+      }
+      const overdueAmt = d.bucket31To60 + d.bucket61To90 + d.bucket90Plus;
+      if (d.isOverdue && overdueAmt > 0) {
+        needsAttention.push({
+          id: `od-cust-${d.customerPartyId}`,
+          type: 'OVERDUE_CUSTOMER',
+          partyName: d.customerName,
+          amount: overdueAmt,
+          overdueDays: d.bucket90Plus > 0 ? 90 : d.bucket61To90 > 0 ? 60 : 31,
+          message: `${d.overdueBillsCount} overdue customer invoice(s)`,
+          targetTab: 'outstanding'
+        });
+      }
+    }
+
+    for (const p of dueThisWeek) {
+      needsAttention.push({
+        id: `due-${p.purchaseBillId}`,
+        type: p.daysRemaining < 0 ? 'OVERDUE_SUPPLIER' : p.daysRemaining === 0 ? 'DUE_TODAY' : 'DUE_WEEK',
+        partyName: p.supplierName,
+        amount: p.balanceAmount,
+        dueDate: p.dueDate,
+        overdueDays: p.daysRemaining < 0 ? Math.abs(p.daysRemaining) : 0,
+        message: `${p.billNumber} — ${p.status}`,
+        targetTab: 'outstanding'
+      });
+    }
+
+    // Ageing distribution
+    const ageingDistribution = [
+      { label: '0–30 Days', amount: debtorAgeing.reduce((s, d) => s + d.bucket0To30, 0), color: '#16B981' },
+      { label: '31–60 Days', amount: debtorAgeing.reduce((s, d) => s + d.bucket31To60, 0), color: '#3B82F6' },
+      { label: '61–90 Days', amount: debtorAgeing.reduce((s, d) => s + d.bucket61To90, 0), color: '#F59E0B' },
+      { label: '90+ Days', amount: debtorAgeing.reduce((s, d) => s + d.bucket90Plus, 0), color: '#DC2626' }
+    ];
+
+    return {
+      date: today,
+      todaySales,
+      todayCollections,
+      todayPayments,
+      cashInHand,
+      totalBankBalance,
+      bankBalances,
+      totalReceivables,
+      overdueReceivables,
+      totalPayables,
+      overduePayables,
+      todayProductionMt,
+      finishedStockMt,
+      dieselBalanceLitres,
+      bouncedChequesCount,
+      upcomingPdcCount,
+      invoiceCountToday: invoices.filter((i) => i.invoiceDate === today).length,
+      billCountTotal: bills.length,
+      stockSummary: stocks.slice(0, 6),
+      ageingDistribution,
+      needsAttention: needsAttention.slice(0, 8)
+    };
+  }
+
+  getSalesAnalysis(companyId: string, fromDate?: string, toDate?: string) {
+    let invoices = this.salesService.getInvoices(companyId).filter((i) => i.status === 'POSTED');
+    if (fromDate) invoices = invoices.filter((i) => i.invoiceDate >= fromDate);
+    if (toDate) invoices = invoices.filter((i) => i.invoiceDate <= toDate);
+
+    const byParty = new Map<string, { partyId: string; partyName: string; invoiceCount: number; taxableValue: number; totalValue: number }>();
+    const byMaterial = new Map<string, { materialId: string; materialName: string; quantity: number; uom: string; taxableValue: number }>();
+    const byMonth = new Map<string, { month: string; invoiceCount: number; taxableValue: number; totalValue: number }>();
+
+    for (const inv of invoices) {
+      const p = byParty.get(inv.customerPartyId) || {
+        partyId: inv.customerPartyId,
+        partyName: inv.customerName,
+        invoiceCount: 0,
+        taxableValue: 0,
+        totalValue: 0
+      };
+      p.invoiceCount += 1;
+      p.taxableValue = new Decimal(p.taxableValue).plus(inv.subtotalTaxable).toNumber();
+      p.totalValue = new Decimal(p.totalValue).plus(inv.grandTotal).toNumber();
+      byParty.set(inv.customerPartyId, p);
+
+      const monthKey = inv.invoiceDate.slice(0, 7);
+      const m = byMonth.get(monthKey) || { month: monthKey, invoiceCount: 0, taxableValue: 0, totalValue: 0 };
+      m.invoiceCount += 1;
+      m.taxableValue = new Decimal(m.taxableValue).plus(inv.subtotalTaxable).toNumber();
+      m.totalValue = new Decimal(m.totalValue).plus(inv.grandTotal).toNumber();
+      byMonth.set(monthKey, m);
+
+      for (const line of inv.lines) {
+        const mat = byMaterial.get(line.materialId) || {
+          materialId: line.materialId,
+          materialName: line.materialName,
+          quantity: 0,
+          uom: line.uom,
+          taxableValue: 0
+        };
+        mat.quantity = new Decimal(mat.quantity).plus(line.quantity).toNumber();
+        mat.taxableValue = new Decimal(mat.taxableValue).plus(line.taxableAmount).toNumber();
+        byMaterial.set(line.materialId, mat);
+      }
+    }
+
+    return {
+      byParty: Array.from(byParty.values()).sort((a, b) => b.totalValue - a.totalValue),
+      byMaterial: Array.from(byMaterial.values()).sort((a, b) => b.taxableValue - a.taxableValue),
+      byMonth: Array.from(byMonth.values()).sort((a, b) => a.month.localeCompare(b.month))
+    };
+  }
+
+  getPurchaseAnalysis(companyId: string, fromDate?: string, toDate?: string) {
+    let bills = this.purchasesService.getPurchaseBills(companyId).filter((b) => b.status === 'POSTED');
+    if (fromDate) bills = bills.filter((b) => b.billDate >= fromDate);
+    if (toDate) bills = bills.filter((b) => b.billDate <= toDate);
+
+    const byParty = new Map<string, { partyId: string; partyName: string; billCount: number; taxableValue: number; totalValue: number }>();
+    const byMaterial = new Map<string, { materialId: string; materialName: string; quantity: number; uom: string; taxableValue: number }>();
+    const byMonth = new Map<string, { month: string; billCount: number; taxableValue: number; totalValue: number }>();
+
+    for (const b of bills) {
+      const p = byParty.get(b.supplierPartyId) || {
+        partyId: b.supplierPartyId,
+        partyName: b.supplierName,
+        billCount: 0,
+        taxableValue: 0,
+        totalValue: 0
+      };
+      p.billCount += 1;
+      p.taxableValue = new Decimal(p.taxableValue).plus(b.subtotalTaxable).toNumber();
+      p.totalValue = new Decimal(p.totalValue).plus(b.grandTotal).toNumber();
+      byParty.set(b.supplierPartyId, p);
+
+      const monthKey = b.billDate.slice(0, 7);
+      const m = byMonth.get(monthKey) || { month: monthKey, billCount: 0, taxableValue: 0, totalValue: 0 };
+      m.billCount += 1;
+      m.taxableValue = new Decimal(m.taxableValue).plus(b.subtotalTaxable).toNumber();
+      m.totalValue = new Decimal(m.totalValue).plus(b.grandTotal).toNumber();
+      byMonth.set(monthKey, m);
+
+      for (const line of b.lines) {
+        const mat = byMaterial.get(line.materialId) || {
+          materialId: line.materialId,
+          materialName: line.materialName,
+          quantity: 0,
+          uom: line.uom,
+          taxableValue: 0
+        };
+        mat.quantity = new Decimal(mat.quantity).plus(line.quantity).toNumber();
+        mat.taxableValue = new Decimal(mat.taxableValue).plus(line.taxableAmount).toNumber();
+        byMaterial.set(line.materialId, mat);
+      }
+    }
+
+    return {
+      byParty: Array.from(byParty.values()).sort((a, b) => b.totalValue - a.totalValue),
+      byMaterial: Array.from(byMaterial.values()).sort((a, b) => b.taxableValue - a.taxableValue),
+      byMonth: Array.from(byMonth.values()).sort((a, b) => a.month.localeCompare(b.month))
+    };
   }
 }

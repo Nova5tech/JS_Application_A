@@ -20,22 +20,22 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const isSpinning = isLoading || loading;
-  const baseStyles = 'inline-flex items-center justify-center font-medium rounded-md transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 select-none disabled:opacity-50 disabled:cursor-not-allowed';
+  const baseStyles = 'inline-flex items-center justify-center font-display font-semibold rounded-[8px] transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 select-none disabled:opacity-50 disabled:cursor-not-allowed';
 
   const sizeStyles = {
-    sm: 'px-2.5 py-1 text-xs gap-1.5',
-    md: 'px-3.5 py-1.5 text-xs gap-2',
-    lg: 'px-4 py-2 text-sm gap-2.5'
+    sm: 'h-9 px-3.5 text-[13.5px] gap-1.5',
+    md: 'h-[42px] px-4 text-[15px] gap-2',
+    lg: 'h-[46px] px-5 text-[16px] gap-2.5'
   };
 
   const variantStyles = {
-    primary: 'bg-gold hover:bg-gold-hover text-charcoal-950 font-semibold shadow-sm focus:ring-gold active:bg-yellow-600',
-    gold: 'bg-gold hover:bg-gold-hover text-charcoal-950 font-semibold shadow-sm focus:ring-gold active:bg-yellow-600',
+    primary: 'bg-primary hover:bg-primary-hover text-white font-semibold shadow-sm focus:ring-primary/40 active:bg-primary-dark',
+    gold: 'bg-gold hover:bg-gold-hover text-white font-semibold shadow-sm focus:ring-gold/40',
     secondary: 'bg-charcoal-850 hover:bg-charcoal-700 text-white shadow-sm focus:ring-charcoal-600',
-    outline: 'border border-qbgray-border bg-white hover:bg-gray-50 text-charcoal-900 hover:border-gray-400 focus:ring-gold',
+    outline: 'border border-erp-border bg-white hover:bg-erp-bg text-erp-text hover:border-slate-300 focus:ring-primary/30',
     danger: 'bg-qbdanger hover:bg-red-700 text-white shadow-sm focus:ring-red-500',
-    ghost: 'text-qbgray-muted hover:bg-gray-100 hover:text-charcoal-900 focus:ring-gray-300',
-    success: 'bg-qbsuccess hover:bg-emerald-700 text-white shadow-sm focus:ring-emerald-500'
+    ghost: 'text-erp-secondary hover:bg-erp-bg hover:text-erp-text focus:ring-slate-300',
+    success: 'bg-qbsuccess hover:bg-green-700 text-white shadow-sm focus:ring-green-500'
   };
 
   return (

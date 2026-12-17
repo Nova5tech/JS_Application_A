@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
   Body,
   Param,
   Query,
@@ -25,6 +26,35 @@ export class AccountsController {
   @RequirePermissions('masters:view')
   async getLedgerGroups() {
     return this.accountsService.getLedgerGroups();
+  }
+
+  @Get('banks')
+  @RequirePermissions('masters:view')
+  async getBankAccounts(@Query('companyId') companyId?: string) {
+    return this.accountsService.getBankAccounts(companyId);
+  }
+
+  @Post('banks')
+  @RequirePermissions('masters:add')
+  async createBankAccount(
+    @Body() body: {
+      companyId: string;
+      accountName: string;
+      bankName: string;
+      accountNumber: string;
+      ifscCode: string;
+      branch?: string;
+      openingBalance?: string;
+    },
+    @CurrentUser() user: UserProfileDto
+  ) {
+    return this.accountsService.createBankAccount(body, user.id);
+  }
+
+  @Get('gst-rates')
+  @RequirePermissions('masters:view')
+  async getGstRates() {
+    return this.accountsService.getGstRates();
   }
 
   @Get()
@@ -55,5 +85,14 @@ export class AccountsController {
     @CurrentUser() user: UserProfileDto
   ) {
     return this.accountsService.reconcileOpeningBalances(dto, user.id);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('masters:delete')
+  async deleteLedger(
+    @Param('id') id: string,
+    @CurrentUser() user: UserProfileDto
+  ) {
+    return this.accountsService.deleteLedger(id, user.id);
   }
 }
