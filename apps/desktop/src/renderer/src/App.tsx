@@ -21,6 +21,7 @@ import { AccountingView } from './modules/accounting/AccountingView';
 import { OutstandingView } from './modules/outstanding/OutstandingView';
 import { ReportsView } from './modules/reports/ReportsView';
 import { AdminView } from './modules/admin/AdminView';
+import { WeighbridgeView } from './modules/weighbridge/WeighbridgeView';
 import { VehicleView } from './modules/vehicles/VehicleView';
 
 const MODULE_NAMES: Record<string, string> = {
@@ -37,6 +38,7 @@ const MODULE_NAMES: Record<string, string> = {
   tax: 'Tax Management',
   inventory: 'Inventory',
   production: 'Production',
+  weighbridge: 'Weighbridge',
   vehicles: 'Dispatch & Weighbridge',
   reports: 'Reports',
   masters: 'Masters',
@@ -57,6 +59,7 @@ const TAB_PERMISSIONS: Record<string, string> = {
   tax: 'reports:view',
   inventory: 'inventory:view',
   production: 'production:view',
+  weighbridge: 'vehicles:view',
   vehicles: 'vehicles:view',
   reports: 'reports:view',
   masters: 'masters:view',
@@ -73,6 +76,9 @@ const MainShell: React.FC = () => {
   const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    if (activeTab === 'weighbridge' && window.matchMedia('(max-width: 760px)').matches) {
+      setIsSidebarCollapsed(true);
+    }
     if (mainRef.current) {
       mainRef.current.scrollTop = 0;
     }
@@ -98,6 +104,8 @@ const MainShell: React.FC = () => {
     switch (activeTab) {
       case 'dashboard':
         return <DashboardView onNavigateTab={setActiveTab} />;
+      case 'weighbridge':
+        return <WeighbridgeView />;
       case 'vehicles':
         return <VehicleView />;
       case 'masters':

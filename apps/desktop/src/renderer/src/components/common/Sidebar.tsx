@@ -10,6 +10,7 @@ import {
   Percent,
   Boxes,
   Factory,
+  Scale,
   Truck,
   BarChart3,
   Database,
@@ -42,6 +43,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   { id: 'inventory', label: 'Inventory', icon: Boxes, requiredPermission: 'inventory:view', group: 'operations' },
   { id: 'production', label: 'Production', icon: Factory, requiredPermission: 'production:view', group: 'operations' },
+  { id: 'weighbridge', label: 'Weighbridge', icon: Scale, requiredPermission: 'vehicles:view', group: 'operations' },
   { id: 'vehicles', label: 'Dispatch', icon: Truck, requiredPermission: 'vehicles:view', group: 'operations' },
 
   { id: 'reports', label: 'Reports', icon: BarChart3, requiredPermission: 'reports:view', group: 'management' },
